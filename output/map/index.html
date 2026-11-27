@@ -1,0 +1,3338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AAU Campusplan — Offline Interactive Map</title>
+  <link rel="stylesheet" href="assets/leaflet.css" />
+  <style>
+    :root {
+      --aau-blue: #04799c;
+      --aau-dark: #0e2433;
+      --panel-bg: #ffffff;
+      --panel-border: #dbe3ea;
+      --text-main: #1b2a36;
+      --text-muted: #5a6b7a;
+      --accent: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      color: var(--text-main);
+      background: #eef2f5;
+    }
+    .app {
+      display: flex;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+    }
+    .sidebar {
+      width: 370px;
+      max-width: 92vw;
+      background: var(--panel-bg);
+      border-right: 1px solid var(--panel-border);
+      display: flex;
+      flex-direction: column;
+      z-index: 1000;
+      box-shadow: 2px 0 12px rgba(0,0,0,0.08);
+    }
+    .sidebar-header {
+      padding: 14px 16px;
+      background: var(--aau-dark);
+      color: #fff;
+    }
+    .sidebar-header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .sidebar-header .subtitle {
+      margin-top: 3px;
+      font-size: 12px;
+      color: #b7c8d6;
+    }
+    .search-box {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      background: #f8fafc;
+    }
+    .search-input-wrap {
+      display: flex;
+      gap: 6px;
+    }
+    .search-input {
+      flex: 1;
+      padding: 9px 11px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      font-size: 13px;
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--aau-blue);
+      box-shadow: 0 0 0 2px rgba(4, 121, 156, 0.16);
+    }
+    .btn-clear {
+      padding: 0 10px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      background: #fff;
+      cursor: pointer;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .filter-select {
+      flex: 1;
+      padding: 6px 8px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      font-size: 12px;
+      background: #fff;
+    }
+    .campus-pills {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--panel-border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .pill {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text-main);
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill:hover {
+      border-color: var(--aau-blue);
+      color: var(--aau-blue);
+    }
+    .sidebar-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 14px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      letter-spacing: 0.6px;
+      margin: 6px 0 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .result-item {
+      border: 1px solid var(--panel-border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      background: #fff;
+    }
+    .result-item:hover {
+      border-color: var(--aau-blue);
+      background: #f0f9fc;
+    }
+    .result-item.active {
+      border-color: var(--accent);
+      background: #fffbeb;
+    }
+    .result-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .result-code {
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--aau-dark);
+    }
+    .result-badge {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #e2ecf2;
+      color: #1f3b4d;
+      white-space: nowrap;
+    }
+    .result-name {
+      font-size: 12px;
+      color: var(--text-main);
+      margin-top: 2px;
+    }
+    .result-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .detail-card {
+      border: 1px solid #bfd7e3;
+      background: #f6fbfd;
+      border-radius: 8px;
+      padding: 11px 12px;
+      margin-bottom: 12px;
+    }
+    .detail-card h3 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      color: var(--aau-dark);
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 105px 1fr;
+      gap: 4px 8px;
+      font-size: 12px;
+    }
+    .detail-key { color: var(--text-muted); font-weight: 600; }
+    .detail-val { color: var(--text-main); word-break: break-word; }
+    .map-wrap {
+      flex: 1;
+      position: relative;
+      height: 100%;
+    }
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #f1f4f7;
+    }
+    .floor-control {
+      position: absolute;
+      right: 14px;
+      top: 14px;
+      z-index: 900;
+      background: rgba(255,255,255,0.96);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 6px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 118px;
+    }
+    .floor-control-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      text-align: center;
+      padding-bottom: 2px;
+    }
+    .floor-btn {
+      border: 1px solid #d5dfe7;
+      background: #fff;
+      border-radius: 5px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .floor-btn.active {
+      background: var(--aau-blue);
+      color: #fff;
+      border-color: var(--aau-blue);
+    }
+    .floor-count {
+      font-size: 10px;
+      opacity: 0.8;
+      font-weight: 400;
+    }
+    .layer-panel {
+      position: absolute;
+      right: 14px;
+      bottom: 24px;
+      z-index: 900;
+      background: rgba(255,255,255,0.96);
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12);
+      font-size: 12px;
+      max-width: 240px;
+    }
+    .layer-panel h4 {
+      margin: 0 0 6px;
+      font-size: 11px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+    .layer-panel label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+    .legend {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--panel-border);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 8px;
+      font-size: 11px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 2px;
+      border: 1px solid #666;
+      flex-shrink: 0;
+    }
+    .room-label {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      pointer-events: none;
+    }
+    .room-label-inner {
+      display: inline-block;
+      transform: translate(-50%, -50%);
+      white-space: nowrap;
+      color: #111827;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1.1;
+      text-shadow: -1px -1px 0 rgba(255,255,255,0.92), 1px -1px 0 rgba(255,255,255,0.92), -1px 1px 0 rgba(255,255,255,0.92), 1px 1px 0 rgba(255,255,255,0.92), 0 0 3px #fff;
+      pointer-events: none;
+    }
+    .building-label {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+    .building-label-inner {
+      display: inline-block;
+      transform: translate(-50%, -50%);
+      background: rgba(14, 36, 51, 0.88);
+      color: #fff;
+      border: 1px solid #fff;
+      border-radius: 4px;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.25);
+    }
+    .occupancy-bar {
+      position: absolute;
+      left: 56px;
+      top: 14px;
+      z-index: 900;
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      box-shadow: 0 3px 14px rgba(0, 0, 0, 0.13);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 340px;
+      max-width: calc(100% - 190px);
+    }
+    .occ-row-top {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+    .occ-toggle {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--aau-dark);
+      margin-right: 2px;
+      user-select: none;
+    }
+    .occ-mode-select {
+      padding: 4px 7px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #f0f9fc;
+      color: var(--aau-dark);
+      cursor: pointer;
+    }
+    .occ-day-select {
+      padding: 4px 7px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #fff;
+      color: var(--text-main);
+      cursor: pointer;
+    }
+    .occ-time-input {
+      padding: 3px 7px;
+      border: 1px solid #c5d0da;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      background: #fff;
+      color: var(--text-main);
+    }
+    .occ-now-btn {
+      padding: 4px 8px;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--aau-dark);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s;
+    }
+    .occ-now-btn:hover {
+      border-color: var(--aau-blue);
+      color: var(--aau-blue);
+      background: #f0f9fc;
+    }
+    .occ-now-btn.is-live {
+      border-color: #16a34a;
+      background: #f0fdf4;
+      color: #15803d;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94a3b8;
+      display: inline-block;
+    }
+    .occ-now-btn.is-live .live-dot {
+      background: #16a34a;
+      box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22);
+    }
+    .occ-slider-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .occ-slider {
+      flex: 1;
+      accent-color: var(--aau-blue);
+      cursor: pointer;
+      height: 5px;
+      margin: 0;
+    }
+    .occ-slider-label {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 30px;
+    }
+    .occ-stats-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+      padding-top: 2px;
+      border-top: 1px solid #edf2f7;
+    }
+    .occ-counts {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .occ-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+    .occ-chip-busy {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+    .occ-chip-free {
+      background: #f0fdf4;
+      color: #15803d;
+      border-color: #bbf7d0;
+    }
+    .occ-chip.active-filter {
+      box-shadow: 0 0 0 2px var(--aau-dark);
+    }
+    .occ-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .occ-floor-summary {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+    .occ-pill {
+      display: inline-block;
+      margin-top: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+    .occ-pill.occ-busy {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .occ-pill.occ-free {
+      background: #dcfce7;
+      color: #166534;
+    }
+    .occ-banner {
+      margin: 6px 0 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      line-height: 1.4;
+    }
+    .occ-banner.busy {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+    .occ-banner.free {
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      color: #166534;
+    }
+    .occ-schedule-list {
+      margin: 4px 0 0;
+      padding-left: 16px;
+      font-size: 11px;
+      color: var(--text-main);
+    }
+    .occ-schedule-list li.active-slot {
+      font-weight: 700;
+      color: #b91c1c;
+    }
+    .occ-chip-noise {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border-color: #bfdbfe;
+      font-variant-numeric: tabular-nums;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin-top: 4px;
+    }
+    .occ-pill {
+      margin-top: 0;
+    }
+    .noise-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 0.4s ease, color 0.4s ease;
+    }
+    .noise-meter-box {
+      margin: 6px 0 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #dbe3ea;
+      background: #f8fafc;
+      font-size: 11.5px;
+    }
+    .noise-meter-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .noise-meter-track {
+      margin-top: 5px;
+      height: 6px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+    .noise-meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.85s ease, background-color 0.5s ease;
+    }
+    @media (max-width: 780px) {
+      .app { flex-direction: column; }
+      .sidebar { width: 100%; max-width: 100%; height: 42vh; }
+      .map-wrap { height: 58vh; }
+      .occupancy-bar {
+        left: 10px;
+        right: 10px;
+        top: auto;
+        bottom: 10px;
+        min-width: 0;
+        max-width: none;
+      }
+      .layer-panel { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h1>AAU Campusplan (Offline Mirror)</h1>
+        <div class="subtitle" id="statsLine">Loading campus data...</div>
+      </div>
+
+      <div class="search-box">
+        <div class="search-input-wrap">
+          <input id="searchInput" class="search-input" type="text" placeholder="Search room, name, building, prof..." />
+          <button id="clearBtn" class="btn-clear" title="Clear search">Clear</button>
+        </div>
+        <div class="filter-row">
+          <select id="buildingFilter" class="filter-select">
+            <option value="">All buildings</option>
+          </select>
+          <select id="typeFilter" class="filter-select">
+            <option value="">All room types</option>
+          </select>
+        </div>
+        <div class="filter-row">
+          <select id="occupancyFilter" class="filter-select">
+            <option value="">Occupancy: any</option>
+            <option value="bookable">All bookable rooms</option>
+            <option value="free">Available now</option>
+            <option value="occupied">Occupied now</option>
+          </select>
+          <select id="noiseFilter" class="filter-select">
+            <option value="">Noise: any dB</option>
+            <option value="lt35">Quiet (&lt; 35 dB)</option>
+            <option value="lt40">Quiet&ndash;Calm (&lt; 40 dB)</option>
+            <option value="lt45">Calm (&lt; 45 dB)</option>
+            <option value="lt50">Mild (&lt; 50 dB)</option>
+            <option value="50_60">Moderate (50&ndash;60 dB)</option>
+            <option value="ge60">Loud (&ge; 60 dB)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="campus-pills" id="campusPills"></div>
+
+      <div class="sidebar-body">
+        <div id="selectedCard"></div>
+        <div class="section-title">
+          <span id="resultsHeading">Rooms</span>
+          <span id="resultsCount"></span>
+        </div>
+        <div id="resultsList"></div>
+      </div>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map"></div>
+      <div class="occupancy-bar" id="occupancyBar">
+        <div class="occ-row-top">
+          <select id="colorModeSelect" class="occ-mode-select" aria-label="Map room coloring mode" title="Choose how rooms are colored on the map">
+            <option value="noise">View: Noise (5 dB Hue)</option>
+            <option value="occupancy">View: Occupancy</option>
+            <option value="type">View: Room Type</option>
+          </select>
+          <select id="occDaySelect" class="occ-day-select" aria-label="Day of week">
+            <option value="Monday">Monday</option>
+            <option value="Tuesday">Tuesday</option>
+            <option value="Wednesday">Wednesday</option>
+            <option value="Thursday">Thursday</option>
+            <option value="Friday">Friday</option>
+            <option value="Saturday">Saturday</option>
+            <option value="Sunday">Sunday</option>
+          </select>
+          <input id="occTimeInput" class="occ-time-input" type="time" step="60" aria-label="Time of day (HH:MM)" />
+          <button id="occNowBtn" class="occ-now-btn is-live" type="button" title="Reset to current system day and time">
+            <span class="live-dot"></span>
+            <span id="occNowLabel">Live (Now)</span>
+          </button>
+        </div>
+        <div class="occ-slider-row">
+          <span class="occ-slider-label">00:00</span>
+          <input id="occTimeSlider" class="occ-slider" type="range" min="0" max="1439" step="1" aria-label="Minute of day slider" />
+          <span class="occ-slider-label">23:59</span>
+        </div>
+        <div class="occ-stats-row">
+          <div class="occ-counts">
+            <span id="chipOccupied" class="occ-chip occ-chip-busy" title="Click to filter occupied rooms">
+              <span class="occ-dot" style="background:#ef4444"></span>
+              <span id="occBusyCount">0</span> Occupied
+            </span>
+            <span id="chipFree" class="occ-chip occ-chip-free" title="Click to filter available rooms">
+              <span class="occ-dot" style="background:#22c55e"></span>
+              <span id="occFreeCount">0</span> Available
+            </span>
+            <span id="chipNoiseAvg" class="occ-chip occ-chip-noise" title="Click to toggle Noise (dB) heatmap on map">
+              <span class="occ-dot" style="background:#3b82f6"></span>
+              Floor Avg: <span id="occNoiseAvgVal">--</span> dB
+            </span>
+          </div>
+          <span class="occ-floor-summary" id="occFloorSummary"></span>
+        </div>
+      </div>
+      <div class="floor-control" id="floorControl">
+        <div class="floor-control-title">Floor</div>
+      </div>
+      <div class="layer-panel">
+        <h4>Layers & Basemap</h4>
+        <label><input type="checkbox" id="chkOsm" /> Online OSM Basemap</label>
+        <label id="lblLocalWms" style="display:none;"><input type="checkbox" id="chkLocalWms" /> Cached WMS Floor Tiles</label>
+        <label><input type="checkbox" id="chkLiveWms" /> Live GeoServer WMS Overlay</label>
+        <label><input type="checkbox" id="chkWalls" checked /> Architectural Walls</label>
+        <label><input type="checkbox" id="chkBuildings" checked /> Building Markers</label>
+        <label><input type="checkbox" id="chkPois" /> Points of Interest</label>
+        <label><input type="checkbox" id="chkLabels" checked /> Room Labels (Zoom &ge; 19)</label>
+        <div class="legend" id="mapLegend"></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/leaflet.js"></script>
+  <script src="data/campus_data.js"></script>
+  <script src="data/timetable_data.js"></script>
+  <script>
+    (function () {
+      const DATA = window.AAU_MAP_DATA;
+      if (!DATA) {
+        document.getElementById('statsLine').textContent = 'Error: campus_data.js not loaded.';
+        return;
+      }
+
+      const TIMETABLE_RAW = window.AAU_TIMETABLE_DATA || null;
+      const JS_DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+      const timetableByDay = new Map();
+      const bookableRoomCodes = new Set();
+
+      function parseTimetableSlots(bookedByStr) {
+        if (!bookedByStr) return [];
+        const slots = [];
+        const regex = /([^,;]+?)\s*\((\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\)/g;
+        let m;
+        while ((m = regex.exec(bookedByStr)) !== null) {
+          const person = m[1].trim();
+          const sh = Number(m[2]);
+          const sm = Number(m[3]);
+          const eh = Number(m[4]);
+          const em = Number(m[5]);
+          const startStr = String(sh).padStart(2, '0') + ':' + String(sm).padStart(2, '0');
+          const endStr = String(eh).padStart(2, '0') + ':' + String(em).padStart(2, '0');
+          slots.push({
+            person,
+            startMin: sh * 60 + sm,
+            endMin: eh * 60 + em,
+            startStr,
+            endStr,
+            raw: `${person} (${startStr}-${endStr})`
+          });
+        }
+        slots.sort((a, b) => a.startMin - b.startMin);
+        return slots;
+      }
+
+      if (TIMETABLE_RAW) {
+        for (const [dayName, entries] of Object.entries(TIMETABLE_RAW)) {
+          const dayMap = new Map();
+          for (const entry of entries || []) {
+            const code = (entry.room_id || '').trim();
+            if (!code) continue;
+            bookableRoomCodes.add(code);
+            dayMap.set(code, {
+              room_id: code,
+              name: entry.name,
+              booked_in_calendar: Boolean(entry.booked_in_calendar),
+              booked_by: entry.booked_by || null,
+              slots: entry.booked_in_calendar ? parseTimetableSlots(entry.booked_by) : []
+            });
+          }
+          timetableByDay.set(dayName, dayMap);
+        }
+      }
+
+      function getSystemDayAndMinutes() {
+        const now = new Date();
+        return {
+          dayName: JS_DAY_NAMES[now.getDay()],
+          minutes: now.getHours() * 60 + now.getMinutes()
+        };
+      }
+
+      function formatMinutes(totalMins) {
+        const clamped = Math.max(0, Math.min(1439, Math.floor(totalMins)));
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      }
+
+      function parseTimeInputToMinutes(val) {
+        if (!val || !val.includes(':')) return null;
+        const parts = val.split(':');
+        const h = Number(parts[0]);
+        const m = Number(parts[1]);
+        if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
+        return h * 60 + m;
+      }
+
+      const initSys = getSystemDayAndMinutes();
+      let selectedDay = initSys.dayName;
+      let selectedMinutes = initSys.minutes;
+      let isLiveSystemTime = true;
+      const hasTimetable = Boolean(TIMETABLE_RAW && bookableRoomCodes.size > 0);
+      let colorMode = 'noise';
+
+      const colorModeSelect = document.getElementById('colorModeSelect');
+      const occDaySelect = document.getElementById('occDaySelect');
+      const occTimeInput = document.getElementById('occTimeInput');
+      const occTimeSlider = document.getElementById('occTimeSlider');
+      const occNowBtn = document.getElementById('occNowBtn');
+      const occNowLabel = document.getElementById('occNowLabel');
+      const occFilterSelect = document.getElementById('occupancyFilter');
+      const noiseFilterSelect = document.getElementById('noiseFilter');
+      const chipOccupied = document.getElementById('chipOccupied');
+      const chipFree = document.getElementById('chipFree');
+      const chipNoiseAvg = document.getElementById('chipNoiseAvg');
+      const occNoiseAvgVal = document.getElementById('occNoiseAvgVal');
+
+      if (!hasTimetable) {
+        chipOccupied.style.display = 'none';
+        chipFree.style.display = 'none';
+      }
+      colorModeSelect.value = colorMode;
+      occDaySelect.value = selectedDay;
+      occTimeInput.value = formatMinutes(selectedMinutes);
+      occTimeSlider.value = String(selectedMinutes);
+
+      function getCodeOccupancy(code, dayName = selectedDay, mins = selectedMinutes) {
+        const clean = (code || '').trim();
+        if (!clean || !bookableRoomCodes.has(clean)) {
+          return { isBookable: false, isOccupied: false, activeSlot: null, nextSlot: null, slots: [], entry: null };
+        }
+        const dayMap = timetableByDay.get(dayName);
+        const entry = dayMap ? dayMap.get(clean) : null;
+        const slots = entry ? entry.slots : [];
+        const activeSlot = slots.find(s => mins >= s.startMin && mins < s.endMin) || null;
+        const nextSlot = !activeSlot ? (slots.find(s => s.startMin > mins) || null) : null;
+        return {
+          isBookable: true,
+          isOccupied: Boolean(activeSlot),
+          activeSlot,
+          nextSlot,
+          slots,
+          entry
+        };
+      }
+
+      function getRoomOccupancy(room) {
+        return getCodeOccupancy(room ? room.room_code : '');
+      }
+
+      function getDisplayRoomName(r) {
+        const occ = getRoomOccupancy(r);
+        if (occ.entry && occ.entry.name && (!r.name || r.name === r.room_code)) {
+          return occ.entry.name;
+        }
+        return r.name || r.room_code || ('Space #' + r.id);
+      }
+
+      // --- Per-room non-drastic acoustic noise simulation (dBA) ---
+      const noiseStateByKey = new Map();
+
+      function getNoiseKey(room) {
+        const code = (room.room_code || '').trim();
+        return code ? ('code:' + code) : ('id:' + room.id);
+      }
+
+      function hashNoiseTrait(key) {
+        let h = 2166136261;
+        for (let i = 0; i < key.length; i++) {
+          h ^= key.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        // Deterministic room acoustic offset in [-1.8, +1.8] dB
+        return (((h >>> 0) % 361) - 180) / 100.0;
+      }
+
+      function computeTargetNoiseProfile(room) {
+        const key = getNoiseKey(room);
+        const trait = hashNoiseTrait(key);
+        const isWeekend = selectedDay === 'Saturday' || selectedDay === 'Sunday';
+        const isDaytime = (!isWeekend && selectedMinutes >= 465 && selectedMinutes < 1110) ||
+          (selectedDay === 'Saturday' && selectedMinutes >= 510 && selectedMinutes < 1020);
+        const isEvening = !isWeekend && selectedMinutes >= 1110 && selectedMinutes < 1290;
+        const isLunchPeak = !isWeekend && selectedMinutes >= 690 && selectedMinutes < 840;
+        const minInHour = selectedMinutes % 60;
+        const isChangeover = isDaytime && (minInHour >= 55 || minInHour <= 5 || (minInHour >= 25 && minInHour <= 35));
+
+        const disp = getDisplayRoomName(room).toLowerCase();
+        const occ = getRoomOccupancy(room);
+
+        // 1. Technical / HVAC / server rooms: steady 24/7 mechanical hum
+        if (
+          disp.includes('lüftung') || disp.includes('technik') || disp.includes('serverraum') ||
+          disp.includes('traforaum') || disp.includes('kühl') || disp.includes('heizung') ||
+          disp.includes('triebwerk') || disp.includes('umformer') || disp.includes('kaltwasser') ||
+          disp.includes('usv') || disp.includes('uvs') || disp.includes('verteiler')
+        ) {
+          return { baseDb: 53.5 + trait, maxSwing: 1.3 };
+        }
+
+        // 2. Cafeteria / Mensa / Buffet
+        if (disp.includes('mensa') || disp.includes('buffet') || disp.includes('selbstbedienung')) {
+          if (isLunchPeak) return { baseDb: 62.5 + trait, maxSwing: 2.8 };
+          if (isDaytime) return { baseDb: 50.5 + trait, maxSwing: 2.4 };
+          return { baseDb: 32.0 + trait, maxSwing: 1.2 };
+        }
+
+        // 3. Bookable rooms when currently occupied
+        if (occ.isBookable && occ.isOccupied) {
+          if (disp.includes('turnhalle') || disp.includes('gymnastik') || disp.includes('krafttraining') || disp.includes('drohnenhalle')) {
+            return { baseDb: 65.5 + trait, maxSwing: 2.9 };
+          }
+          if (disp.startsWith('hörsaal') || disp.startsWith('hs ') || disp.includes('omansaal') || disp.includes('veranstaltungssaal') || disp.includes('atrium') || disp.includes('vorführraum')) {
+            const capBump = Math.min(3.0, (room.capacity || 60) / 180.0);
+            return { baseDb: 56.8 + capBump + trait, maxSwing: 2.4 };
+          }
+          if (disp.includes('labor') || disp.includes('werkst') || disp.includes('computerraum') || disp.includes('lab') || disp.includes('diagnostik') || disp.includes('schnitt') || disp.includes('studio')) {
+            return { baseDb: 53.2 + trait, maxSwing: 2.2 };
+          }
+          return { baseDb: 51.2 + trait, maxSwing: 2.3 };
+        }
+
+        // 4. Bookable rooms when currently unoccupied / open access
+        if (occ.isBookable) {
+          if (disp.includes('lesesaal') || disp.includes('leseraum') || disp.includes('bibliothek') || disp.includes('karl-popper') || disp.includes('katalograum') || disp.includes('mediathek') || disp.includes('reflektorium')) {
+            return isDaytime
+              ? { baseDb: 34.2 + trait, maxSwing: 1.5 }
+              : { baseDb: 30.2 + trait, maxSwing: 0.9 };
+          }
+          if (disp.includes('aufenthaltsraum') || disp.includes('wohnzimmer') || disp.includes('familienzimmer') || disp.includes('aula') || disp.includes('foyer') || disp.includes('studierendenarbeitsraum') || disp.includes('gruppenarbeitsraum') || disp.includes('self access')) {
+            if (isDaytime) return { baseDb: 45.2 + (isLunchPeak ? 2.8 : 0) + trait, maxSwing: 2.4 };
+            if (isEvening) return { baseDb: 37.5 + trait, maxSwing: 1.7 };
+            return { baseDb: 31.2 + trait, maxSwing: 1.0 };
+          }
+          if (occ.nextSlot && (occ.nextSlot.startMin - selectedMinutes) > 0 && (occ.nextSlot.startMin - selectedMinutes) <= 10) {
+            return { baseDb: 41.5 + trait, maxSwing: 2.0 };
+          }
+          return isDaytime
+            ? { baseDb: 32.8 + trait, maxSwing: 1.3 }
+            : { baseDb: 29.8 + trait, maxSwing: 0.9 };
+        }
+
+        // 5. Non-bookable campus spaces (hallways, offices, stairs, restrooms)
+        const rType = room.type_name || '';
+        if (rType === 'Hallway' || rType === 'Stairway' || rType === 'Elevator Cab') {
+          if (isDaytime) return { baseDb: 43.8 + (isChangeover ? 3.2 : 0) + trait, maxSwing: 2.2 };
+          if (isEvening) return { baseDb: 36.2 + trait, maxSwing: 1.5 };
+          return { baseDb: 30.8 + trait, maxSwing: 0.9 };
+        }
+        if (rType === 'Office') {
+          if (!isWeekend && selectedMinutes >= 480 && selectedMinutes < 1050) {
+            const officeBase = disp.includes('küche') ? 44.0 : disp.includes('großraumbüro') ? 43.2 : 39.2;
+            return { baseDb: officeBase + trait, maxSwing: 1.7 };
+          }
+          if (isEvening) return { baseDb: 33.8 + trait, maxSwing: 1.2 };
+          return { baseDb: 30.4 + trait, maxSwing: 0.9 };
+        }
+        return isDaytime
+          ? { baseDb: 33.8 + trait, maxSwing: 1.4 }
+          : { baseDb: 29.8 + trait, maxSwing: 0.9 };
+      }
+
+      // Stepped 5 dB hue palette from Quiet (<30 dB, cool blue/teal/green) to Loud (>=65 dB, orange/red)
+      const NOISE_5DB_BANDS = [
+        { min: -Infinity, max: 30, hue: 200, s: 78, l: 54, range: '<30 dB',     label: 'Very Quiet' },
+        { min: 30,        max: 35, hue: 175, s: 72, l: 44, range: '30–35 dB',   label: 'Quiet' },
+        { min: 35,        max: 40, hue: 150, s: 68, l: 45, range: '35–40 dB',   label: 'Quiet–Calm' },
+        { min: 40,        max: 45, hue: 125, s: 62, l: 46, range: '40–45 dB',   label: 'Calm' },
+        { min: 45,        max: 50, hue: 95,  s: 64, l: 46, range: '45–50 dB',   label: 'Mild' },
+        { min: 50,        max: 55, hue: 56,  s: 88, l: 48, range: '50–55 dB',   label: 'Moderate' },
+        { min: 55,        max: 60, hue: 36,  s: 90, l: 50, range: '55–60 dB',   label: 'Elevated' },
+        { min: 60,        max: 65, hue: 18,  s: 88, l: 52, range: '60–65 dB',   label: 'Loud' },
+        { min: 65,        max: 70, hue: 0,   s: 84, l: 52, range: '65–70 dB',   label: 'Very Loud' },
+        { min: 70,        max: Infinity, hue: 338, s: 82, l: 46, range: '≥70 dB', label: 'Very Loud+' }
+      ];
+
+      function buildBandStyle(b) {
+        return {
+          key: b.range,
+          range: b.range,
+          label: b.label,
+          hue: b.hue,
+          fill: `hsl(${b.hue}, ${b.s}%, ${b.l}%)`,
+          selFill: `hsl(${b.hue}, ${Math.min(95, b.s + 6)}%, ${Math.min(72, b.l + 13)}%)`,
+          border: `hsl(${b.hue}, ${b.s}%, ${Math.max(22, b.l - 18)}%)`,
+          badgeBg: `hsl(${b.hue}, 82%, 91%)`,
+          badgeFg: `hsl(${b.hue}, 82%, 22%)`,
+          barColor: `hsl(${b.hue}, ${b.s}%, ${Math.max(36, b.l - 3)}%)`
+        };
+      }
+
+      function getNoiseCategory(db) {
+        let idx;
+        if (db < 30.0) idx = 0;
+        else if (db >= 70.0) idx = NOISE_5DB_BANDS.length - 1;
+        else idx = Math.floor((db - 25.0) / 5.0);
+        return buildBandStyle(NOISE_5DB_BANDS[idx]);
+      }
+
+      function getRoomNoiseDb(room) {
+        const key = getNoiseKey(room);
+        const prof = computeTargetNoiseProfile(room);
+        let st = noiseStateByKey.get(key);
+        if (!st) {
+          const initJitter = (Math.random() - Math.random()) * 0.65 * prof.maxSwing;
+          st = { db: Math.max(27.5, Math.min(76.0, prof.baseDb + initJitter)), baseDb: prof.baseDb, maxSwing: prof.maxSwing };
+          noiseStateByKey.set(key, st);
+        }
+        return st.db;
+      }
+
+      function reanchorAllNoiseToCurrentTime() {
+        const seen = new Set();
+        for (const r of DATA.rooms) {
+          const key = getNoiseKey(r);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const prof = computeTargetNoiseProfile(r);
+          const prev = noiseStateByKey.get(key);
+          if (!prev) {
+            const initJitter = (Math.random() - Math.random()) * 0.65 * prof.maxSwing;
+            noiseStateByKey.set(key, { db: Math.max(27.5, Math.min(76.0, prof.baseDb + initJitter)), baseDb: prof.baseDb, maxSwing: prof.maxSwing });
+          } else {
+            const prevOffset = prev.db - prev.baseDb;
+            const clampedOffset = Math.max(-prof.maxSwing, Math.min(prof.maxSwing, prevOffset));
+            prev.baseDb = prof.baseDb;
+            prev.maxSwing = prof.maxSwing;
+            prev.db = Math.max(27.5, Math.min(76.0, prof.baseDb + clampedOffset));
+          }
+        }
+      }
+
+      function stepNonDrasticNoiseFluctuations() {
+        const seen = new Set();
+        for (const r of DATA.rooms) {
+          const key = getNoiseKey(r);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const prof = computeTargetNoiseProfile(r);
+          let st = noiseStateByKey.get(key);
+          if (!st) {
+            st = { db: prof.baseDb, baseDb: prof.baseDb, maxSwing: prof.maxSwing };
+            noiseStateByKey.set(key, st);
+          }
+          st.baseDb = prof.baseDb;
+          st.maxSwing = prof.maxSwing;
+          // Damped Ornstein-Uhlenbeck step: gentle centered drift (typically +/- 0.1 to 0.9 dB), strictly bounded
+          const meanPull = 0.28 * (prof.baseDb - st.db);
+          const gentleStep = (Math.random() - Math.random()) * (0.45 * prof.maxSwing);
+          const rawNext = st.db + meanPull + gentleStep;
+          const minAllowed = Math.max(27.5, prof.baseDb - prof.maxSwing);
+          const maxAllowed = Math.min(76.0, prof.baseDb + prof.maxSwing);
+          st.db = Math.max(minAllowed, Math.min(maxAllowed, rawNext));
+        }
+      }
+
+      reanchorAllNoiseToCurrentTime();
+
+      function getRoomPolygonStyle(room, isSelected) {
+        if (window.__E84_GET_POLYGON_STYLE__) {
+          const e84Style = window.__E84_GET_POLYGON_STYLE__(room, isSelected);
+          if (e84Style) return e84Style;
+        }
+        if (colorMode === 'type') {
+          return {
+            color: isSelected ? '#d97706' : '#5c5c5c',
+            weight: isSelected ? 2.5 : 0.7,
+            fillColor: isSelected ? '#fde68a' : room.fill_color,
+            fillOpacity: isSelected ? 0.92 : 0.84
+          };
+        }
+        if (colorMode === 'noise') {
+          const db = getRoomNoiseDb(room);
+          const cat = getNoiseCategory(db);
+          const isHall = room.type_name === 'Hallway';
+          return {
+            color: isSelected ? '#111827' : cat.border,
+            weight: isSelected ? 3.0 : 0.9,
+            fillColor: isSelected ? cat.selFill : cat.fill,
+            fillOpacity: isSelected ? 0.95 : (isHall ? 0.55 : 0.82)
+          };
+        }
+        const occ = getRoomOccupancy(room);
+        if (occ.isBookable) {
+          if (occ.isOccupied) {
+            return {
+              color: isSelected ? '#f59e0b' : '#991b1b',
+              weight: isSelected ? 3.0 : 1.1,
+              fillColor: isSelected ? '#f87171' : '#ef4444',
+              fillOpacity: isSelected ? 0.95 : 0.85
+            };
+          }
+          return {
+            color: isSelected ? '#f59e0b' : '#15803d',
+            weight: isSelected ? 3.0 : 1.1,
+            fillColor: isSelected ? '#4ade80' : '#22c55e',
+            fillOpacity: isSelected ? 0.95 : 0.82
+          };
+        }
+        const neutralFill = room.type_name === 'Hallway' ? '#ffffff' : '#e2e8f0';
+        return {
+          color: isSelected ? '#d97706' : '#94a3b8',
+          weight: isSelected ? 2.5 : 0.6,
+          fillColor: isSelected ? '#fde68a' : neutralFill,
+          fillOpacity: isSelected ? 0.92 : 0.55
+        };
+      }
+
+      function updateLegend() {
+        const leg = document.getElementById('mapLegend');
+        if (colorMode === 'occupancy') {
+          leg.innerHTML =
+            '<div class="legend-item"><span class="swatch" style="background:#ef4444;border-color:#991b1b"></span>Occupied</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#22c55e;border-color:#15803d"></span>Available</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#e2e8f0;border-color:#94a3b8"></span>Non-bookable</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#ffffff;border-color:#94a3b8"></span>Hallway</div>';
+        } else if (colorMode === 'noise') {
+          leg.innerHTML = NOISE_5DB_BANDS.slice(0, 9).map(b => {
+            const st = buildBandStyle(b);
+            return `<div class="legend-item"><span class="swatch" style="background:${st.fill};border-color:${st.border}"></span>${escapeHtml(b.range)}</div>`;
+          }).join('');
+        } else {
+          leg.innerHTML =
+            '<div class="legend-item"><span class="swatch" style="background:#04799c"></span>Lecture / Admin</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#92aeb7"></span>Office / Lab</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#ffffff"></span>Hallway</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#fce5cd"></span>Stairs / Lift</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#cfe2f3"></span>Restroom</div>' +
+            '<div class="legend-item"><span class="swatch" style="background:#dcdcdc"></span>Other</div>';
+        }
+      }
+
+      const canvasRenderer = L.canvas({ padding: 0.5 });
+      const map = L.map('map', {
+        center: [46.6161, 14.2651],
+        zoom: 17,
+        maxZoom: 22,
+        minZoom: 13,
+        preferCanvas: true
+      });
+
+      const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 22,
+        maxNativeZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      });
+
+      const campusLayer = L.layerGroup().addTo(map);
+      const footprintLayer = L.layerGroup().addTo(map);
+      const roomLayer = L.layerGroup().addTo(map);
+      const wallLayer = L.layerGroup().addTo(map);
+      const labelLayer = L.layerGroup().addTo(map);
+      const buildingLayer = L.layerGroup().addTo(map);
+      const poiLayer = L.layerGroup();
+
+      let currentFloor = DATA.floors.includes(1) ? 1 : DATA.floors[0];
+      let selectedRoomId = null;
+      let roomPolyById = new Map();
+      let liveWmsLayer = null;
+      let localWmsLayer = null;
+
+      document.getElementById('statsLine').textContent =
+        `${DATA.rooms.length} spaces · ${DATA.buildings.length} buildings · ${DATA.campuses.length} campuses`;
+
+      if (DATA.hasLocalWmsTiles) {
+        document.getElementById('lblLocalWms').style.display = 'flex';
+      }
+
+      // Render campus boundary outlines
+      for (const c of DATA.campuses) {
+        if (!c.rings || !c.rings.length) continue;
+        L.polygon(c.rings, {
+          renderer: canvasRenderer,
+          color: '#64748b',
+          weight: 1.5,
+          dashArray: '5,4',
+          fillColor: '#e2e8f0',
+          fillOpacity: 0.25,
+          interactive: false
+        }).addTo(campusLayer);
+      }
+
+      // Render building markers
+      for (const b of DATA.buildings) {
+        if (b.lat == null || b.lon == null) continue;
+        const marker = L.marker([b.lat, b.lon], {
+          icon: L.divIcon({
+            className: 'building-label',
+            html: `<span class="building-label-inner">${escapeHtml(b.building_name)}</span>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          })
+        });
+        marker.bindPopup(
+          `<b>${escapeHtml(b.display_name || b.building_name)}</b><br/>` +
+          `Campus: ${escapeHtml(b.campus_name || 'N/A')}<br/>` +
+          `Address: ${escapeHtml([b.street, b.postal_code, b.city].filter(Boolean).join(', ') || 'N/A')}<br/>` +
+          `Floors: ${escapeHtml((b.floors || []).join(', ') || 'N/A')}`
+        );
+        marker.addTo(buildingLayer);
+      }
+
+      // Populate campus quick-jump pills
+      const campusPillsEl = document.getElementById('campusPills');
+      for (const c of DATA.campuses) {
+        const btn = document.createElement('button');
+        btn.className = 'pill';
+        btn.textContent = c.name;
+        btn.onclick = () => {
+          if (c.lat != null && c.lon != null) {
+            map.setView([c.lat, c.lon], 17);
+          }
+        };
+        campusPillsEl.appendChild(btn);
+      }
+
+      // Populate building and type filters
+      const bSelect = document.getElementById('buildingFilter');
+      const uniqueBuildings = [...new Set(DATA.rooms.map(r => r.building_name).filter(Boolean))].sort();
+      for (const b of uniqueBuildings) {
+        const opt = document.createElement('option');
+        opt.value = b;
+        opt.textContent = b;
+        bSelect.appendChild(opt);
+      }
+
+      const tSelect = document.getElementById('typeFilter');
+      const uniqueTypes = [...new Set(DATA.rooms.map(r => r.type_name).filter(Boolean))].sort();
+      for (const t of uniqueTypes) {
+        const opt = document.createElement('option');
+        opt.value = t;
+        opt.textContent = t;
+        tSelect.appendChild(opt);
+      }
+
+      // Floor switcher buttons (highest floor at top)
+      const floorCtrl = document.getElementById('floorControl');
+      const sortedFloorsDesc = [...DATA.floors].sort((a, b) => b - a);
+      const floorCounts = {};
+      for (const r of DATA.rooms) {
+        floorCounts[r.floor_num] = (floorCounts[r.floor_num] || 0) + 1;
+      }
+      for (const fl of sortedFloorsDesc) {
+        const btn = document.createElement('button');
+        btn.className = 'floor-btn' + (fl === currentFloor ? ' active' : '');
+        btn.dataset.floor = String(fl);
+        btn.innerHTML = `<span>${escapeHtml(DATA.floorLabels[fl] || ('Floor ' + fl))}</span>` +
+          `<span class="floor-count">${floorCounts[fl] || 0}</span>`;
+        btn.onclick = () => switchFloor(fl);
+        floorCtrl.appendChild(btn);
+      }
+
+      function escapeHtml(str) {
+        if (str == null) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderFloor(fl) {
+        footprintLayer.clearLayers();
+        roomLayer.clearLayers();
+        wallLayer.clearLayers();
+        labelLayer.clearLayers();
+        poiLayer.clearLayers();
+        roomPolyById.clear();
+
+        const arch = DATA.floorArch[String(fl)] || { footprints: [], cartolines: [] };
+
+        for (const rings of arch.footprints) {
+          L.polygon(rings, {
+            renderer: canvasRenderer,
+            color: '#555555',
+            weight: 1,
+            fillColor: '#555555',
+            fillOpacity: 0.14,
+            interactive: false
+          }).addTo(footprintLayer);
+        }
+
+        const floorRooms = DATA.rooms.filter(r => r.floor_num === fl);
+        for (const room of floorRooms) {
+          if (!room.rings || !room.rings.length) continue;
+          const isSel = room.id === selectedRoomId;
+          const style = getRoomPolygonStyle(room, isSel);
+          const poly = L.polygon(room.rings, Object.assign({ renderer: canvasRenderer }, style));
+          poly.on('click', () => selectRoom(room, false));
+          poly.bindPopup(() => buildPopupHtml(room), { maxWidth: 340 });
+          poly.addTo(roomLayer);
+          roomPolyById.set(room.id, { poly, room });
+        }
+
+        if (arch.cartolines && arch.cartolines.length) {
+          L.polyline(arch.cartolines, {
+            renderer: canvasRenderer,
+            color: '#797979',
+            weight: 0.9,
+            opacity: 0.85,
+            interactive: false
+          }).addTo(wallLayer);
+        }
+
+        // POIs for this floor
+        for (const p of DATA.pois) {
+          if (p.floor_num !== fl || p.lat == null || p.lon == null) continue;
+          const m = L.circleMarker([p.lat, p.lon], {
+            renderer: canvasRenderer,
+            radius: 4.5,
+            color: '#fff',
+            weight: 1.5,
+            fillColor: '#dc2626',
+            fillOpacity: 0.95
+          });
+          m.bindPopup(`<b>${escapeHtml(p.name || 'POI')}</b><br/>Floor: ${escapeHtml(fl)}<br/>${escapeHtml(p.description || '')}`);
+          m.addTo(poiLayer);
+        }
+
+        updateWmsOverlays(fl);
+        refreshLabels();
+        updateOccupancyStats();
+        if (window.__E84_ON_FLOOR_RENDER__) {
+          window.__E84_ON_FLOOR_RENDER__(fl);
+        }
+      }
+
+      function updateWmsOverlays(fl) {
+        if (liveWmsLayer) {
+          map.removeLayer(liveWmsLayer);
+          liveWmsLayer = null;
+        }
+        if (localWmsLayer) {
+          map.removeLayer(localWmsLayer);
+          localWmsLayer = null;
+        }
+        if (document.getElementById('chkLiveWms').checked) {
+          liveWmsLayer = L.tileLayer.wms(DATA.wmsUrl, {
+            layers: `indrz:floor_${fl}_0`,
+            format: 'image/png',
+            transparent: true,
+            maxZoom: 22
+          }).addTo(map);
+        }
+        if (DATA.hasLocalWmsTiles && document.getElementById('chkLocalWms').checked) {
+          localWmsLayer = L.tileLayer(`tiles/wms/${fl}/{z}/{x}/{y}.png`, {
+            minZoom: 17,
+            maxZoom: 22,
+            maxNativeZoom: 19
+          }).addTo(map);
+        }
+      }
+
+      function refreshLabels() {
+        labelLayer.clearLayers();
+        if (!document.getElementById('chkLabels').checked) return;
+        const zoom = map.getZoom();
+        if (zoom < 19) return;
+        const bounds = map.getBounds();
+
+        // Prioritize larger & bookable rooms first so tiny closets don't crowd out main room numbers
+        const entries = Array.from(roomPolyById.values()).sort((a, b) => {
+          const oa = getRoomOccupancy(a.room).isBookable ? 1 : 0;
+          const ob = getRoomOccupancy(b.room).isBookable ? 1 : 0;
+          if (oa !== ob) return ob - oa;
+          return (b.room.area_m2 || 0) - (a.room.area_m2 || 0);
+        });
+
+        const seenFloorCodes = new Set();
+        const placedBoxes = [];
+
+        for (const entry of entries) {
+          const r = entry.room;
+          if (r.lat == null || r.lon == null) continue;
+          if (!bounds.contains([r.lat, r.lon])) continue;
+          // Hide tiny <2.5 m^2 shafts/closets until zoomed in very close
+          if (zoom < 21 && (r.area_m2 != null && r.area_m2 < 2.5)) continue;
+
+          const baseLabel = (r.room_code || r.short_name || r.name || '').trim();
+          if (!baseLabel) continue;
+
+          const codeKey = r.room_code ? r.room_code.trim() : null;
+          if (codeKey) {
+            if (seenFloorCodes.has(codeKey)) continue;
+            seenFloorCodes.add(codeKey);
+          }
+
+          const showDb = zoom >= 20 || (colorMode === 'noise' && (r.area_m2 || 0) >= 35);
+          const nKey = getNoiseKey(r);
+          const fullText = showDb ? `${baseLabel} · ${Math.round(getRoomNoiseDb(r))} dB` : baseLabel;
+
+          // Prevent overlapping text soup at intermediate zooms (19-20)
+          if (zoom < 21) {
+            const pt = map.latLngToContainerPoint([r.lat, r.lon]);
+            const halfW = (fullText.length * 3.1) + 3;
+            const halfH = 6.5;
+            const box = { x0: pt.x - halfW, x1: pt.x + halfW, y0: pt.y - halfH, y1: pt.y + halfH };
+            let collides = false;
+            for (const b of placedBoxes) {
+              if (box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0) {
+                collides = true;
+                break;
+              }
+            }
+            if (collides) continue;
+            placedBoxes.push(box);
+          }
+
+          L.marker([r.lat, r.lon], {
+            interactive: false,
+            icon: L.divIcon({
+              className: 'room-label',
+              html: `<span class="room-label-inner" data-label-nkey="${escapeHtml(nKey)}" data-label-base="${escapeHtml(baseLabel)}" data-label-showdb="${showDb ? '1' : '0'}">${escapeHtml(fullText)}</span>`,
+              iconSize: [0, 0],
+              iconAnchor: [0, 0]
+            })
+          }).addTo(labelLayer);
+        }
+      }
+
+      function buildNoiseMeterHtml(r) {
+        const nKey = getNoiseKey(r);
+        const db = getRoomNoiseDb(r);
+        const cat = getNoiseCategory(db);
+        const pct = Math.max(4, Math.min(100, ((db - 25.0) / 50.0) * 100.0));
+        return (
+          `<div class="noise-meter-box" data-noise-box="${escapeHtml(nKey)}">` +
+          `<div class="noise-meter-top">` +
+          `<span><b>Simulated Noise:</b> <span data-noise-box-val="${escapeHtml(nKey)}">${db.toFixed(1)}</span> dB</span>` +
+          `<span class="noise-pill" data-noise-box-cat="${escapeHtml(nKey)}" style="background:${cat.badgeBg};color:${cat.badgeFg};">${escapeHtml(cat.label)}</span>` +
+          `</div>` +
+          `<div class="noise-meter-track">` +
+          `<div class="noise-meter-fill" data-noise-box-bar="${escapeHtml(nKey)}" style="width:${pct.toFixed(1)}%;background:${cat.barColor};"></div>` +
+          `</div>` +
+          `</div>`
+        );
+      }
+
+      function buildOccupancyHtmlBlock(r) {
+        const occ = getRoomOccupancy(r);
+        if (!occ.isBookable) return '';
+        const timeStr = formatMinutes(selectedMinutes);
+        let bannerHtml = '';
+        if (occ.isOccupied && occ.activeSlot) {
+          bannerHtml =
+            `<div class="occ-banner busy">` +
+            `<b>Occupied (${escapeHtml(selectedDay)} ${escapeHtml(timeStr)})</b><br/>` +
+            `Booked by: ${escapeHtml(occ.activeSlot.person)} (${escapeHtml(occ.activeSlot.startStr)}&ndash;${escapeHtml(occ.activeSlot.endStr)})` +
+            `</div>`;
+        } else {
+          const nextInfo = occ.nextSlot
+            ? `<br/>Next today: ${escapeHtml(occ.nextSlot.person)} (${escapeHtml(occ.nextSlot.startStr)}&ndash;${escapeHtml(occ.nextSlot.endStr)})`
+            : `<br/>No further bookings on ${escapeHtml(selectedDay)}`;
+          bannerHtml =
+            `<div class="occ-banner free">` +
+            `<b>Available (${escapeHtml(selectedDay)} ${escapeHtml(timeStr)})</b>` +
+            nextInfo +
+            `</div>`;
+        }
+
+        let schedHtml = '';
+        if (occ.slots.length > 0) {
+          const items = occ.slots.map(s => {
+            const isAct = occ.activeSlot && s.startMin === occ.activeSlot.startMin && s.endMin === occ.activeSlot.endMin;
+            return `<li class="${isAct ? 'active-slot' : ''}">${escapeHtml(s.startStr)}&ndash;${escapeHtml(s.endStr)}: ${escapeHtml(s.person)}</li>`;
+          }).join('');
+          schedHtml = `<div style="margin-top:5px;"><b>${escapeHtml(selectedDay)} Timetable:</b><ul class="occ-schedule-list">${items}</ul></div>`;
+        } else {
+          schedHtml = `<div style="margin-top:4px;color:#5a6b7a;font-size:11px;"><b>${escapeHtml(selectedDay)} Timetable:</b> Open / unbooked all day</div>`;
+        }
+        return bannerHtml + schedHtml;
+      }
+
+      function buildPopupHtml(r) {
+        const title = getDisplayRoomName(r);
+        const e84Badge = window.__E84_BUILD_ROOM_BADGE__ ? window.__E84_BUILD_ROOM_BADGE__(r) : '';
+        return (
+          `<div style="font-size:12px;line-height:1.45;">` +
+          `<div style="font-weight:700;font-size:13px;margin-bottom:4px;">${escapeHtml(title)}</div>` +
+          e84Badge +
+          buildNoiseMeterHtml(r) +
+          buildOccupancyHtmlBlock(r) +
+          `<div style="margin-top:5px;"><b>Code:</b> ${escapeHtml(r.room_code || '—')}</div>` +
+          `<div><b>Building:</b> ${escapeHtml(r.building_name || '—')} (${escapeHtml(r.campus_name || '—')})</div>` +
+          `<div><b>Part / Wing:</b> ${escapeHtml(r.building_part_code || '—')}</div>` +
+          `<div><b>Floor:</b> ${escapeHtml(r.floor_name || r.floor_num)}</div>` +
+          `<div><b>Type:</b> ${escapeHtml(r.type_name || 'Unknown')}</div>` +
+          (r.capacity != null ? `<div><b>Capacity:</b> ${escapeHtml(r.capacity)}</div>` : '') +
+          (r.area_m2 != null ? `<div><b>Area:</b> ~${escapeHtml(r.area_m2)} m&sup2;</div>` : '') +
+          (r.room_description ? `<div><b>Description:</b> ${escapeHtml(r.room_description)}</div>` : '') +
+          `</div>`
+        );
+      }
+
+      function showDetailCard(r) {
+        const el = document.getElementById('selectedCard');
+        if (!r) {
+          el.innerHTML = '';
+          return;
+        }
+        const e84Badge = window.__E84_BUILD_ROOM_BADGE__ ? window.__E84_BUILD_ROOM_BADGE__(r) : '';
+        el.innerHTML = `
+          <div class="detail-card">
+            <h3>${escapeHtml(getDisplayRoomName(r))}</h3>
+            ${e84Badge}
+            ${buildNoiseMeterHtml(r)}
+            ${buildOccupancyHtmlBlock(r)}
+            <div class="detail-grid" style="margin-top:8px;">
+              <div class="detail-key">Room Code</div><div class="detail-val">${escapeHtml(r.room_code || '—')}</div>
+              <div class="detail-key">External ID</div><div class="detail-val">${escapeHtml(r.room_external_id || '—')}</div>
+              <div class="detail-key">Campus</div><div class="detail-val">${escapeHtml(r.campus_name || '—')}</div>
+              <div class="detail-key">Building</div><div class="detail-val">${escapeHtml(r.building_name || '—')}</div>
+              <div class="detail-key">Part / Wing</div><div class="detail-val">${escapeHtml(r.building_part_code || '—')} (raw: ${escapeHtml(r.raw_wing || '—')})</div>
+              <div class="detail-key">Floor</div><div class="detail-val">${escapeHtml(r.floor_name || '')} (num ${escapeHtml(r.floor_num)})</div>
+              <div class="detail-key">Type</div><div class="detail-val">${escapeHtml(r.type_name || 'Unknown')}</div>
+              <div class="detail-key">Capacity</div><div class="detail-val">${r.capacity != null ? escapeHtml(r.capacity) : '—'}</div>
+              <div class="detail-key">Area (approx)</div><div class="detail-val">${r.area_m2 != null ? escapeHtml(r.area_m2) + ' m&sup2;' : '—'}</div>
+              <div class="detail-key">WGS84</div><div class="detail-val">${r.lat != null ? r.lat.toFixed(6) + ', ' + r.lon.toFixed(6) : '—'}</div>
+              <div class="detail-key">Description</div><div class="detail-val">${escapeHtml(r.room_description || '—')}</div>
+            </div>
+          </div>`;
+      }
+
+      function updateFloorNoiseAverage() {
+        let sum = 0;
+        let count = 0;
+        const seenKeys = new Set();
+        for (const [, entry] of roomPolyById) {
+          const nKey = getNoiseKey(entry.room);
+          if (seenKeys.has(nKey)) continue;
+          seenKeys.add(nKey);
+          sum += getRoomNoiseDb(entry.room);
+          count++;
+        }
+        if (count > 0) {
+          const avg = sum / count;
+          const avgCat = getNoiseCategory(avg);
+          occNoiseAvgVal.textContent = avg.toFixed(1);
+          const dotEl = chipNoiseAvg.querySelector('.occ-dot');
+          if (dotEl) dotEl.style.background = avgCat.fill;
+        } else {
+          occNoiseAvgVal.textContent = '--';
+        }
+        chipNoiseAvg.classList.toggle('active-filter', colorMode === 'noise');
+      }
+
+      function updateLiveNoiseDomInPlace() {
+        updateFloorNoiseAverage();
+
+        if (colorMode === 'noise') {
+          for (const [rid, entry] of roomPolyById) {
+            entry.poly.setStyle(getRoomPolygonStyle(entry.room, rid === selectedRoomId));
+          }
+        }
+
+        // Update sidebar noise pills in place without rebuilding DOM
+        for (const pill of document.querySelectorAll('[data-noise-pill]')) {
+          const nKey = pill.getAttribute('data-noise-pill');
+          const st = noiseStateByKey.get(nKey);
+          if (!st) continue;
+          const cat = getNoiseCategory(st.db);
+          pill.style.backgroundColor = cat.badgeBg;
+          pill.style.color = cat.badgeFg;
+          pill.textContent = `${st.db.toFixed(1)} dB · ${cat.label}`;
+        }
+
+        // Update detail card & open popup noise meters in place
+        for (const box of document.querySelectorAll('[data-noise-box]')) {
+          const nKey = box.getAttribute('data-noise-box');
+          const st = noiseStateByKey.get(nKey);
+          if (!st) continue;
+          const cat = getNoiseCategory(st.db);
+          const pct = Math.max(4, Math.min(100, ((st.db - 25.0) / 50.0) * 100.0));
+          const valEl = box.querySelector('[data-noise-box-val]');
+          const catEl = box.querySelector('[data-noise-box-cat]');
+          const barEl = box.querySelector('[data-noise-box-bar]');
+          if (valEl) valEl.textContent = st.db.toFixed(1);
+          if (catEl) {
+            catEl.textContent = cat.label;
+            catEl.style.backgroundColor = cat.badgeBg;
+            catEl.style.color = cat.badgeFg;
+          }
+          if (barEl) {
+            barEl.style.width = pct.toFixed(1) + '%';
+            barEl.style.backgroundColor = cat.barColor;
+          }
+        }
+
+        // Update zoomed-in map labels that display dB
+        for (const lbl of document.querySelectorAll('[data-label-nkey]')) {
+          if (lbl.getAttribute('data-label-showdb') !== '1') continue;
+          const nKey = lbl.getAttribute('data-label-nkey');
+          const base = lbl.getAttribute('data-label-base') || '';
+          const st = noiseStateByKey.get(nKey);
+          if (st && base) {
+            lbl.textContent = `${base} · ${Math.round(st.db)} dB`;
+          }
+        }
+      }
+
+      function updateOccupancyStats() {
+        updateFloorNoiseAverage();
+        if (!hasTimetable) return;
+        let totalBusy = 0;
+        let totalFree = 0;
+        for (const code of bookableRoomCodes) {
+          const occ = getCodeOccupancy(code);
+          if (occ.isOccupied) totalBusy++;
+          else totalFree++;
+        }
+        document.getElementById('occBusyCount').textContent = String(totalBusy);
+        document.getElementById('occFreeCount').textContent = String(totalFree);
+
+        const seenFloorCodes = new Set();
+        let floorBusy = 0;
+        let floorFree = 0;
+        for (const [, entry] of roomPolyById) {
+          const code = (entry.room.room_code || '').trim();
+          if (!code || seenFloorCodes.has(code) || !bookableRoomCodes.has(code)) continue;
+          seenFloorCodes.add(code);
+          const occ = getCodeOccupancy(code);
+          if (occ.isOccupied) floorBusy++;
+          else floorFree++;
+        }
+        const flLabel = DATA.floorLabels[currentFloor] || ('Floor ' + currentFloor);
+        document.getElementById('occFloorSummary').textContent =
+          `${flLabel}: ${floorBusy} busy · ${floorFree} free`;
+
+        chipOccupied.classList.toggle('active-filter', occFilterSelect.value === 'occupied');
+        chipFree.classList.toggle('active-filter', occFilterSelect.value === 'free');
+      }
+
+      function refreshOccupancyView(timeChanged = false) {
+        if (timeChanged) {
+          reanchorAllNoiseToCurrentTime();
+        }
+        occNowBtn.classList.toggle('is-live', isLiveSystemTime);
+        occNowLabel.textContent = isLiveSystemTime ? 'Live (Now)' : 'Reset to Now';
+        updateLegend();
+
+        for (const [rid, entry] of roomPolyById) {
+          const isSel = rid === selectedRoomId;
+          entry.poly.setStyle(getRoomPolygonStyle(entry.room, isSel));
+          if (entry.poly.isPopupOpen()) {
+            entry.poly.setPopupContent(buildPopupHtml(entry.room));
+          }
+        }
+        if (selectedRoomId != null) {
+          const selRoom = DATA.rooms.find(r => r.id === selectedRoomId);
+          if (selRoom) showDetailCard(selRoom);
+        }
+        refreshLabels();
+        updateOccupancyStats();
+        updateSidebarResults();
+      }
+
+      function switchFloor(fl) {
+        if (currentFloor === fl && roomPolyById.size > 0) return;
+        currentFloor = fl;
+        for (const btn of floorCtrl.querySelectorAll('.floor-btn')) {
+          btn.classList.toggle('active', Number(btn.dataset.floor) === fl);
+        }
+        renderFloor(fl);
+      }
+
+      function selectRoom(room, zoomTo) {
+        selectedRoomId = room.id;
+        if (room.floor_num !== currentFloor) {
+          switchFloor(room.floor_num);
+        } else {
+          for (const [rid, entry] of roomPolyById) {
+            const isSel = rid === selectedRoomId;
+            entry.poly.setStyle(getRoomPolygonStyle(entry.room, isSel));
+          }
+        }
+        showDetailCard(room);
+        const entry = roomPolyById.get(room.id);
+        if (entry) {
+          if (zoomTo && room.lat != null && room.lon != null) {
+            map.setView([room.lat, room.lon], Math.max(map.getZoom(), 20));
+          }
+          entry.poly.setPopupContent(buildPopupHtml(room));
+          entry.poly.openPopup();
+        }
+        updateSidebarResults();
+      }
+
+      function matchesNoiseFilter(room, nVal) {
+        if (!nVal) return true;
+        const db = getRoomNoiseDb(room);
+        if (nVal === 'lt35') return db < 35.0;
+        if (nVal === 'lt40') return db < 40.0;
+        if (nVal === 'lt45') return db < 45.0;
+        if (nVal === 'lt50') return db < 50.0;
+        if (nVal === '50_60') return db >= 50.0 && db < 60.0;
+        if (nVal === 'ge60') return db >= 60.0;
+        return true;
+      }
+
+      function updateSidebarResults() {
+        const q = document.getElementById('searchInput').value.trim().toLowerCase();
+        const bVal = bSelect.value;
+        const tVal = tSelect.value;
+        const occVal = occFilterSelect.value;
+        const nVal = noiseFilterSelect.value;
+        const seenCodesForOcc = new Set();
+
+        const filtered = DATA.rooms.filter(r => {
+          if (bVal && r.building_name !== bVal) return false;
+          if (tVal && r.type_name !== tVal) return false;
+          if (!matchesNoiseFilter(r, nVal)) return false;
+
+          const occ = getRoomOccupancy(r);
+          if (occVal === 'bookable' && !occ.isBookable) return false;
+          if (occVal === 'free' && (!occ.isBookable || occ.isOccupied)) return false;
+          if (occVal === 'occupied' && (!occ.isBookable || !occ.isOccupied)) return false;
+
+          if ((occVal || nVal) && r.room_code) {
+            const c = r.room_code.trim();
+            if (!r.has_api_metadata && DATA.rooms.some(o => o.has_api_metadata && o.room_code === c)) {
+              return false;
+            }
+            if (seenCodesForOcc.has(c)) return false;
+            seenCodesForOcc.add(c);
+          }
+
+          if (!q) return r.has_api_metadata || Boolean(occVal && occ.isBookable);
+          const bookedByText = occ.entry && occ.entry.booked_by ? occ.entry.booked_by : '';
+          const hay = [
+            r.room_code, r.room_external_id, r.name, getDisplayRoomName(r), r.short_name, r.long_name,
+            r.building_name, r.building_part_code, r.campus_name, r.type_name, r.room_description,
+            bookedByText
+          ].filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+
+        document.getElementById('resultsCount').textContent = `${filtered.length} found`;
+        const listEl = document.getElementById('resultsList');
+        listEl.innerHTML = '';
+
+        const maxShown = 120;
+        const slice = filtered.slice(0, maxShown);
+        for (const r of slice) {
+          const item = document.createElement('div');
+          item.className = 'result-item' + (r.id === selectedRoomId ? ' active' : '');
+          const title = r.room_code || r.name || ('Space #' + r.id);
+          const dispName = getDisplayRoomName(r);
+          const sub = (dispName && dispName !== r.room_code) ? dispName : (r.room_description || r.type_name || '');
+          const occ = getRoomOccupancy(r);
+          let occBadgeHtml = '';
+          if (occ.isBookable) {
+            if (occ.isOccupied && occ.activeSlot) {
+              occBadgeHtml = `<span class="occ-pill occ-busy">Occupied &middot; ${escapeHtml(occ.activeSlot.person)} (${escapeHtml(occ.activeSlot.startStr)}&ndash;${escapeHtml(occ.activeSlot.endStr)})</span>`;
+            } else if (occ.nextSlot) {
+              occBadgeHtml = `<span class="occ-pill occ-free">Available &middot; Next ${escapeHtml(occ.nextSlot.startStr)}</span>`;
+            } else {
+              occBadgeHtml = `<span class="occ-pill occ-free">Available</span>`;
+            }
+          }
+          const nKey = getNoiseKey(r);
+          const db = getRoomNoiseDb(r);
+          const nCat = getNoiseCategory(db);
+          const noiseBadgeHtml =
+            `<span class="noise-pill" data-noise-pill="${escapeHtml(nKey)}" style="background:${nCat.badgeBg};color:${nCat.badgeFg};">` +
+            `${db.toFixed(1)} dB &middot; ${escapeHtml(nCat.label)}` +
+            `</span>`;
+
+          item.innerHTML = `
+            <div class="result-top">
+              <span class="result-code">${escapeHtml(title)}</span>
+              <span class="result-badge">${escapeHtml(r.building_name || '?')} · ${escapeHtml(r.floor_name || r.floor_num)}</span>
+            </div>
+            ${sub ? `<div class="result-name">${escapeHtml(sub)}</div>` : ''}
+            <div class="result-meta">Part: ${escapeHtml(r.building_part_code || '—')} · ${escapeHtml(r.type_name || 'Unknown')}${r.capacity ? ' · Cap ' + r.capacity : ''}</div>
+            <div class="badge-row">${occBadgeHtml}${noiseBadgeHtml}</div>
+          `;
+          item.onclick = () => selectRoom(r, true);
+          listEl.appendChild(item);
+        }
+        if (filtered.length > maxShown) {
+          const note = document.createElement('div');
+          note.className = 'result-meta';
+          note.style.textAlign = 'center';
+          note.style.padding = '8px 0';
+          note.textContent = `Showing first ${maxShown} of ${filtered.length} matches. Narrow your search to see more.`;
+          listEl.appendChild(note);
+        }
+      }
+
+      // Wire occupancy & noise controls (day, any minute 00-59, live system time sync, gentle dB fluctuations)
+      colorModeSelect.onchange = (e) => {
+        colorMode = e.target.value;
+        refreshOccupancyView(false);
+      };
+      occDaySelect.onchange = (e) => {
+        isLiveSystemTime = false;
+        selectedDay = e.target.value;
+        refreshOccupancyView(true);
+      };
+      occTimeInput.addEventListener('input', (e) => {
+        const parsed = parseTimeInputToMinutes(e.target.value);
+        if (parsed == null) return;
+        isLiveSystemTime = false;
+        selectedMinutes = parsed;
+        occTimeSlider.value = String(selectedMinutes);
+        refreshOccupancyView(true);
+      });
+      occTimeSlider.addEventListener('input', (e) => {
+        isLiveSystemTime = false;
+        selectedMinutes = Number(e.target.value);
+        occTimeInput.value = formatMinutes(selectedMinutes);
+        refreshOccupancyView(true);
+      });
+      occNowBtn.onclick = () => {
+        isLiveSystemTime = true;
+        const sys = getSystemDayAndMinutes();
+        selectedDay = sys.dayName;
+        selectedMinutes = sys.minutes;
+        occDaySelect.value = selectedDay;
+        occTimeInput.value = formatMinutes(selectedMinutes);
+        occTimeSlider.value = String(selectedMinutes);
+        refreshOccupancyView(true);
+      };
+      chipOccupied.onclick = () => {
+        occFilterSelect.value = occFilterSelect.value === 'occupied' ? '' : 'occupied';
+        updateOccupancyStats();
+        updateSidebarResults();
+      };
+      chipFree.onclick = () => {
+        occFilterSelect.value = occFilterSelect.value === 'free' ? '' : 'free';
+        updateOccupancyStats();
+        updateSidebarResults();
+      };
+      chipNoiseAvg.onclick = () => {
+        colorMode = colorMode === 'noise' ? (hasTimetable ? 'occupancy' : 'type') : 'noise';
+        colorModeSelect.value = colorMode;
+        refreshOccupancyView(false);
+      };
+
+      // Keep synced with system clock automatically as minutes advance while in Live mode
+      setInterval(() => {
+        if (!isLiveSystemTime) return;
+        const sys = getSystemDayAndMinutes();
+        if (sys.dayName !== selectedDay || sys.minutes !== selectedMinutes) {
+          selectedDay = sys.dayName;
+          selectedMinutes = sys.minutes;
+          occDaySelect.value = selectedDay;
+          occTimeInput.value = formatMinutes(selectedMinutes);
+          occTimeSlider.value = String(selectedMinutes);
+          refreshOccupancyView(true);
+        }
+      }, 1000);
+
+      // Gentle non-drastic room noise fluctuations every 2.2 seconds
+      setInterval(() => {
+        stepNonDrasticNoiseFluctuations();
+        updateLiveNoiseDomInPlace();
+      }, 2200);
+
+      // Wire layer toggles & search events
+      document.getElementById('chkOsm').onchange = (e) => {
+        if (e.target.checked) osmLayer.addTo(map);
+        else map.removeLayer(osmLayer);
+      };
+      document.getElementById('chkLiveWms').onchange = () => updateWmsOverlays(currentFloor);
+      document.getElementById('chkLocalWms').onchange = () => updateWmsOverlays(currentFloor);
+      document.getElementById('chkWalls').onchange = (e) => {
+        if (e.target.checked) wallLayer.addTo(map);
+        else map.removeLayer(wallLayer);
+      };
+      document.getElementById('chkBuildings').onchange = (e) => {
+        if (e.target.checked) buildingLayer.addTo(map);
+        else map.removeLayer(buildingLayer);
+      };
+      document.getElementById('chkPois').onchange = (e) => {
+        if (e.target.checked) poiLayer.addTo(map);
+        else map.removeLayer(poiLayer);
+      };
+      document.getElementById('chkLabels').onchange = refreshLabels;
+      map.on('zoomend moveend', refreshLabels);
+
+      document.getElementById('searchInput').addEventListener('input', updateSidebarResults);
+      bSelect.addEventListener('change', updateSidebarResults);
+      tSelect.addEventListener('change', updateSidebarResults);
+      occFilterSelect.addEventListener('change', () => {
+        updateOccupancyStats();
+        updateSidebarResults();
+      });
+      noiseFilterSelect.addEventListener('change', updateSidebarResults);
+      document.getElementById('clearBtn').onclick = () => {
+        document.getElementById('searchInput').value = '';
+        bSelect.value = '';
+        tSelect.value = '';
+        occFilterSelect.value = '';
+        noiseFilterSelect.value = '';
+        updateOccupancyStats();
+        updateSidebarResults();
+      };
+
+      // Initial render
+      updateLegend();
+      renderFloor(currentFloor);
+      updateSidebarResults();
+
+      // Lightweight hook for Infineon PSOC Edge E84 Live Deck (does not alter existing map logic)
+      window.__AAU_MAP_HOOK__ = {
+        map,
+        DATA,
+        roomPolyById,
+        getCurrentFloor: () => currentFloor,
+        getSelectedRoomId: () => selectedRoomId,
+        switchFloor,
+        selectRoom,
+        restyleRoomCode: (code) => {
+          const clean = (code || '').trim();
+          if (!clean) return;
+          for (const [rid, entry] of roomPolyById) {
+            if ((entry.room.room_code || '').trim() === clean) {
+              entry.poly.setStyle(getRoomPolygonStyle(entry.room, rid === selectedRoomId));
+              if (entry.poly.isPopupOpen()) {
+                entry.poly.setPopupContent(buildPopupHtml(entry.room));
+              }
+            }
+          }
+          if (selectedRoomId != null) {
+            const sel = DATA.rooms.find(r => r.id === selectedRoomId);
+            if (sel && (sel.room_code || '').trim() === clean) {
+              showDetailCard(sel);
+            }
+          }
+        }
+      };
+    })();
+  </script>
+
+  <!-- ======================================================================= -->
+  <!-- Infineon PSOC™ Edge E84 Live Deck (100% Offline, Surgical Integration)  -->
+  <!-- ======================================================================= -->
+  <style id="e84-live-deck-styles">
+    .e84-deck {
+      position: absolute;
+      left: 14px;
+      bottom: 18px;
+      z-index: 950;
+      width: 356px;
+      max-width: calc(100% - 28px);
+      background: rgba(11, 28, 40, 0.96);
+      color: #e6f1f7;
+      border: 1px solid #1f445c;
+      border-radius: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-size: 12px;
+      overflow: hidden;
+      backdrop-filter: blur(6px);
+    }
+    .e84-deck.collapsed .e84-body {
+      display: none;
+    }
+    .e84-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: linear-gradient(90deg, #092030 0%, #0e3346 100%);
+      border-bottom: 1px solid #1f445c;
+      cursor: pointer;
+      user-select: none;
+    }
+    .e84-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .e84-ws-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+    .e84-ws-dot.online {
+      background: #00d29d;
+      box-shadow: 0 0 0 3px rgba(0, 210, 157, 0.25);
+    }
+    .e84-ws-dot.offline {
+      background: #ef4444;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25);
+    }
+    .e84-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      letter-spacing: 0.2px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .e84-header-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .e84-mode-badge {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      background: rgba(245, 158, 11, 0.18);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.45);
+    }
+    .e84-mode-badge.live-uart {
+      background: rgba(0, 210, 157, 0.18);
+      color: #5eead4;
+      border-color: rgba(0, 210, 157, 0.5);
+    }
+    .e84-collapse-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 1px solid #2b546e;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      font-weight: 700;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .e84-collapse-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+    .e84-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      max-height: 68vh;
+      overflow-y: auto;
+    }
+    .e84-room-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid #1e3f54;
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .e84-room-meta {
+      min-width: 0;
+    }
+    .e84-room-code {
+      font-weight: 700;
+      font-size: 12.5px;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .e84-room-sub {
+      font-size: 10.5px;
+      color: #9bb4c5;
+      margin-top: 2px;
+    }
+    .e84-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .e84-st-occupied { background: #dc2626; color: #fff; }
+    .e84-st-free { background: #16a34a; color: #fff; }
+    .e84-st-ghost { background: #d97706; color: #fff; }
+    .e84-st-pending { background: #ea580c; color: #fff; animation: e84-pulse 1.1s infinite; }
+    .e84-st-lost { background: #9333ea; color: #fff; animation: e84-pulse 1.1s infinite; }
+    .e84-zoom-btn {
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid #00b388;
+      background: rgba(0, 179, 136, 0.16);
+      color: #6ee7b7;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .e84-zoom-btn:hover {
+      background: rgba(0, 179, 136, 0.32);
+      color: #ffffff;
+    }
+    .e84-sec-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      background: rgba(5, 16, 24, 0.65);
+      border: 1px solid #1b384b;
+      border-radius: 7px;
+      padding: 5px 8px;
+    }
+    .e84-hmac-ok { color: #34d399; font-weight: 700; }
+    .e84-hmac-blocked { color: #94a3b8; font-weight: 600; }
+    .e84-hmac-blocked.has-alerts { color: #f87171; font-weight: 700; }
+    .e84-role-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: rgba(5, 16, 24, 0.75);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid #1e3f54;
+    }
+    .e84-role-btn {
+      border: none;
+      background: transparent;
+      color: #9bb4c5;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 6px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .e84-role-btn.active {
+      background: #04799c;
+      color: #ffffff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.28);
+    }
+    .e84-facility-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      background: rgba(4, 121, 156, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+    }
+    .e84-facility-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .e84-kpi {
+      background: rgba(5, 16, 24, 0.55);
+      border: 1px solid #1d3c4f;
+      border-radius: 6px;
+      padding: 5px 7px;
+    }
+    .e84-kpi-lbl {
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #8fb0c4;
+    }
+    .e84-kpi-val {
+      font-size: 13px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 2px;
+      color: #f8fafc;
+    }
+    .e84-kpi-val.eco {
+      color: #34d399;
+    }
+    .e84-alert-banner {
+      border-radius: 8px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.5px;
+      line-height: 1.35;
+    }
+    .e84-alert-banner.pending {
+      background: rgba(234, 88, 12, 0.2);
+      border: 1px solid #fb923c;
+      color: #ffedd5;
+    }
+    .e84-alert-banner.lost {
+      background: rgba(147, 51, 234, 0.22);
+      border: 1px solid #c084fc;
+      color: #f3e8ff;
+    }
+    .e84-action-btn {
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: #16a34a;
+      transition: filter 0.15s;
+    }
+    .e84-action-btn:hover { filter: brightness(1.1); }
+    .e84-action-btn.purple { background: #9333ea; }
+    .e84-demo-section-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #8fb0c4;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .e84-demo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+    }
+    .e84-btn {
+      border: 1px solid #254b63;
+      background: rgba(255, 255, 255, 0.06);
+      color: #e6f1f7;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: center;
+    }
+    .e84-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: #38bdf8;
+    }
+    .e84-btn.tamper {
+      grid-column: 1 / -1;
+      border-color: rgba(248, 113, 113, 0.55);
+      background: rgba(220, 38, 38, 0.16);
+      color: #fecaca;
+    }
+    .e84-btn.tamper:hover {
+      background: rgba(220, 38, 38, 0.34);
+      color: #fff;
+    }
+    .e84-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      max-height: 150px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .e84-feed-item {
+      border-radius: 7px;
+      padding: 6px 8px;
+      background: rgba(255, 255, 255, 0.05);
+      border-left: 3px solid #38bdf8;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .e84-feed-item.sev-danger {
+      background: rgba(220, 38, 38, 0.18);
+      border-left-color: #ef4444;
+    }
+    .e84-feed-item.sev-warn {
+      background: rgba(234, 88, 12, 0.18);
+      border-left-color: #f97316;
+    }
+    .e84-feed-item.sev-alert {
+      background: rgba(147, 51, 234, 0.2);
+      border-left-color: #c084fc;
+    }
+    .e84-feed-item.sev-success {
+      background: rgba(22, 163, 74, 0.14);
+      border-left-color: #22c55e;
+    }
+    .e84-feed-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      margin-bottom: 2px;
+    }
+    .e84-feed-ts {
+      font-size: 9.5px;
+      font-weight: 500;
+      color: #9bb4c5;
+      font-variant-numeric: tabular-nums;
+    }
+    .e84-feed-msg {
+      color: #dbe8f0;
+      word-break: break-word;
+    }
+    .e84-feed-inline-btn {
+      margin-top: 5px;
+      padding: 4px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border-radius: 5px;
+      border: none;
+      background: #16a34a;
+      color: #fff;
+      cursor: pointer;
+    }
+    .e84-map-badge {
+      background: transparent;
+      border: none;
+    }
+    .e84-map-badge-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transform: translate(-50%, -125%);
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.25px;
+      color: #fff;
+      border: 2px solid #fff;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .e84-popup-banner {
+      margin: 5px 0 7px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 1.4;
+      border: 1px solid #0e7490;
+      background: #ecfeff;
+      color: #0e2433;
+    }
+    .e84-popup-banner.st-occupied { background: #fef2f2; border-color: #ef4444; color: #7f1d1d; }
+    .e84-popup-banner.st-free { background: #f0fdf4; border-color: #22c55e; color: #14532d; }
+    .e84-popup-banner.st-pending { background: #fff7ed; border-color: #f97316; color: #7c2d12; }
+    .e84-popup-banner.st-lost { background: #faf5ff; border-color: #9333ea; color: #581c87; }
+    @keyframes e84-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.62; }
+    }
+    @media (max-width: 780px) {
+      .e84-deck {
+        left: 8px;
+        bottom: 8px;
+        width: calc(100% - 16px);
+      }
+    }
+  </style>
+
+  <script id="e84-live-deck-script">
+    (function () {
+      const HOOK = window.__AAU_MAP_HOOK__;
+      if (!HOOK || !HOOK.map || !HOOK.DATA) return;
+
+      const DEFAULT_ROOM_ID = 'Z.1.17';
+      let viewRole = 'student'; // 'student' | 'facility'
+      let wsConnected = false;
+      let ws = null;
+      let reconnectTimer = null;
+      let e84MarkerLayer = L.layerGroup().addTo(HOOK.map);
+
+      let liveState = {
+        room_id: DEFAULT_ROOM_ID,
+        room_name: 'Hörsaal 1 (Zentraltrakt, 1. OG)',
+        dev_id: 'pse84_eval',
+        raw_class_id: 1,
+        raw_status: 'OCCUPIED',
+        confidence: 0.98,
+        last_uptime_ms: 0,
+        last_sig_prefix: '',
+        is_booked: false,
+        effective_status: 'OCCUPIED',
+        student_status: 'OCCUPIED',
+        lost_item_active: false,
+        hvac_mode: 'NORMAL',
+        saved_kwh: 0,
+        empty_elapsed_sec: 0,
+        ghost_threshold_sec: 8,
+        pending_release_remaining_sec: 0,
+        soft_release_countdown_sec: 10,
+        free_elapsed_sec: 0,
+        hvac_eco_threshold_sec: 10,
+        verified_packets: 0,
+        blocked_packets: 0,
+        hardware_mode: 'SIMULATOR MODE',
+        is_mock: true,
+        serial_port: 'MOCK',
+        hardware_connected: false
+      };
+      let feedEvents = [];
+
+      function esc(str) {
+        if (str == null) return '';
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function getVisibleStatus() {
+        return viewRole === 'facility'
+          ? (liveState.effective_status || 'OCCUPIED')
+          : (liveState.student_status || 'OCCUPIED');
+      }
+
+      function getStatusVisual(status) {
+        if (status === 'OCCUPIED') {
+          return { fill: '#ef4444', selFill: '#f87171', border: '#7f1d1d', badgeBg: '#dc2626', pillCls: 'e84-st-occupied', popCls: 'st-occupied', label: 'OCCUPIED' };
+        }
+        if (status === 'FREE') {
+          const isEcoFac = viewRole === 'facility' && liveState.hvac_mode === 'ECO';
+          return {
+            fill: isEcoFac ? '#10b981' : '#22c55e',
+            selFill: '#4ade80',
+            border: '#065f46',
+            badgeBg: isEcoFac ? '#059669' : '#16a34a',
+            pillCls: 'e84-st-free',
+            popCls: 'st-free',
+            label: isEcoFac ? 'FREE · ECO' : 'FREE'
+          };
+        }
+        if (status === 'GHOST_BOOKING') {
+          return { fill: '#f59e0b', selFill: '#fbbf24', border: '#92400e', badgeBg: '#d97706', pillCls: 'e84-st-ghost', popCls: 'st-pending', label: 'GHOST WATCH' };
+        }
+        if (status === 'PENDING_RELEASE') {
+          const rem = liveState.pending_release_remaining_sec || 0;
+          return { fill: '#fb923c', selFill: '#fdba74', border: '#9a3412', badgeBg: '#ea580c', pillCls: 'e84-st-pending', popCls: 'st-pending', dashArray: '6,4', label: `RELEASE ${rem}s` };
+        }
+        if (status === 'LOST_ITEM' && viewRole === 'facility') {
+          return { fill: '#a855f7', selFill: '#c084fc', border: '#581c87', badgeBg: '#9333ea', pillCls: 'e84-st-lost', popCls: 'st-lost', dashArray: '4,3', label: 'LOST ITEM' };
+        }
+        return { fill: '#22c55e', selFill: '#4ade80', border: '#065f46', badgeBg: '#16a34a', pillCls: 'e84-st-free', popCls: 'st-free', label: 'FREE' };
+      }
+
+      // Priority polygon style override: ALWAYS takes precedence over noise/occupancy/type & time slider
+      window.__E84_GET_POLYGON_STYLE__ = function (room, isSelected) {
+        const code = (room && room.room_code ? room.room_code : '').trim();
+        if (!code || code !== liveState.room_id) return null;
+        const vis = getStatusVisual(getVisibleStatus());
+        return {
+          color: isSelected ? '#0b1c28' : vis.border,
+          weight: isSelected ? 4.0 : 3.0,
+          dashArray: vis.dashArray || null,
+          fillColor: isSelected ? vis.selFill : vis.fill,
+          fillOpacity: 0.92
+        };
+      };
+
+      // Live E84 sensor card inside Leaflet popup & sidebar detail card
+      window.__E84_BUILD_ROOM_BADGE__ = function (room) {
+        const code = (room && room.room_code ? room.room_code : '').trim();
+        if (!code || code !== liveState.room_id) return '';
+        const st = getVisibleStatus();
+        const vis = getStatusVisual(st);
+        const hvacLine = viewRole === 'facility'
+          ? `<div><b>HVAC:</b> ${esc(liveState.hvac_mode)} &middot; <b>Saved:</b> ${Number(liveState.saved_kwh || 0).toFixed(4)} kWh</div>`
+          : '';
+        const lostLine = (viewRole === 'facility' && liveState.lost_item_active)
+          ? `<div style="color:#6b21a8;font-weight:700;">&#9888; Security Alert: Unattended item detected (hidden from students)</div>`
+          : '';
+        const pendingLine = st === 'PENDING_RELEASE'
+          ? `<div style="color:#c2410c;font-weight:700;">&#9201; Soft-Release countdown: ${esc(liveState.pending_release_remaining_sec)}s remaining</div>`
+          : '';
+        return (
+          `<div class="e84-popup-banner ${vis.popCls}">` +
+          `<div><b>PSOC&trade; Edge E84 Live Sensor:</b> <b>${esc(vis.label)}</b> (${Math.round((liveState.confidence || 0) * 100)}% NPU)</div>` +
+          `<div><b>HMAC-SHA256:</b> Verified (${esc(liveState.verified_packets)} pkts) &middot; ${esc(liveState.hardware_mode)}</div>` +
+          pendingLine +
+          hvacLine +
+          lostLine +
+          `</div>`
+        );
+      };
+
+      function findDemoRoom() {
+        const matches = HOOK.DATA.rooms.filter(r => (r.room_code || '').trim() === liveState.room_id);
+        if (!matches.length) return null;
+        return matches.find(r => r.has_api_metadata) || matches[0];
+      }
+
+      function renderE84MapBadge(fl) {
+        e84MarkerLayer.clearLayers();
+        const demoRoom = findDemoRoom();
+        if (!demoRoom || demoRoom.floor_num !== fl) return;
+        if (demoRoom.lat == null || demoRoom.lon == null) return;
+
+        const vis = getStatusVisual(getVisibleStatus());
+        L.marker([demoRoom.lat, demoRoom.lon], {
+          interactive: false,
+          zIndexOffset: 1000,
+          icon: L.divIcon({
+            className: 'e84-map-badge',
+            html: `<span class="e84-map-badge-inner" style="background:${vis.badgeBg};">E84 &middot; ${esc(vis.label)}</span>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
+          })
+        }).addTo(e84MarkerLayer);
+      }
+
+      window.__E84_ON_FLOOR_RENDER__ = function (fl) {
+        renderE84MapBadge(fl);
+      };
+
+      // Build collapsible PSOC™ Edge E84 Live Deck DOM inside .map-wrap
+      const mapWrap = document.querySelector('.map-wrap') || document.body;
+      const deck = document.createElement('section');
+      deck.className = 'e84-deck';
+      deck.id = 'e84LiveDeck';
+      deck.innerHTML = `
+        <div class="e84-header" id="e84Header" title="Click to collapse/expand">
+          <div class="e84-title-wrap">
+            <span class="e84-ws-dot offline" id="e84WsDot"></span>
+            <span class="e84-title">PSOC&trade; Edge E84 Live Deck</span>
+          </div>
+          <div class="e84-header-right">
+            <span class="e84-mode-badge" id="e84ModeBadge">SIMULATOR MODE</span>
+            <button type="button" class="e84-collapse-btn" id="e84CollapseBtn" aria-label="Toggle panel">&minus;</button>
+          </div>
+        </div>
+        <div class="e84-body" id="e84Body">
+          <div class="e84-room-row">
+            <div class="e84-room-meta">
+              <div class="e84-room-code">
+                <span id="e84RoomIdLabel">${esc(DEFAULT_ROOM_ID)}</span>
+                <span class="e84-status-pill e84-st-occupied" id="e84StatusPill">OCCUPIED</span>
+              </div>
+              <div class="e84-room-sub" id="e84RoomSub">Hörsaal 1 &middot; 1. OG &middot; Ethos-U55 NPU</div>
+            </div>
+            <button type="button" class="e84-zoom-btn" id="e84ZoomBtn">Zoom to E84 Room</button>
+          </div>
+
+          <div class="e84-sec-bar">
+            <span class="e84-hmac-ok" id="e84HmacOk">HMAC OK: 0</span>
+            <span class="e84-hmac-blocked" id="e84HmacBlocked">Blocked: 0</span>
+            <span style="color:#9bb4c5;" id="e84UptimeLbl">up: 0ms</span>
+          </div>
+
+          <div class="e84-role-tabs" role="tablist">
+            <button type="button" class="e84-role-btn active" id="e84RoleStudent">Student View</button>
+            <button type="button" class="e84-role-btn" id="e84RoleFacility">Facility &amp; Security View</button>
+          </div>
+
+          <div class="e84-alert-banner pending" id="e84PendingBanner" style="display:none;">
+            <div id="e84PendingText">Аудитория пустует. Подтвердите бронь!</div>
+            <button type="button" class="e84-action-btn" id="e84ConfirmBookingBtn">&#10003; Confirm Booking</button>
+          </div>
+
+          <div class="e84-alert-banner lost" id="e84LostBanner" style="display:none;">
+            <div id="e84LostText">&#9888; Security / Portier Alert: Unattended item detected in room.</div>
+            <button type="button" class="e84-action-btn purple" id="e84CollectItemBtn">&#10003; Mark Item Collected</button>
+          </div>
+
+          <div class="e84-facility-box" id="e84FacilityBox" style="display:none;">
+            <div class="e84-demo-section-title">
+              <span>Facility &amp; Energy Telemetry</span>
+              <span id="e84NpuRawLbl">NPU: --</span>
+            </div>
+            <div class="e84-facility-grid">
+              <div class="e84-kpi">
+                <div class="e84-kpi-lbl">HVAC Mode</div>
+                <div class="e84-kpi-val" id="e84HvacVal">NORMAL</div>
+              </div>
+              <div class="e84-kpi">
+                <div class="e84-kpi-lbl">Saved Energy</div>
+                <div class="e84-kpi-val eco" id="e84KwhVal">0.0000 kWh</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="e84-demo-section-title" style="margin-bottom:5px;">
+              <span>Hardware / Simulator Controls</span>
+              <span id="e84BookingFlagLbl">Booked: No</span>
+            </div>
+            <div class="e84-demo-grid">
+              <button type="button" class="e84-btn" data-e84-cmd="CMD:SIM_OCCUPIED">Occupied</button>
+              <button type="button" class="e84-btn" data-e84-cmd="CMD:SIM_GHOST">Ghost Booking</button>
+              <button type="button" class="e84-btn" data-e84-cmd="CMD:SIM_LOST_ITEM">Lost Item</button>
+              <button type="button" class="e84-btn" data-e84-cmd="CMD:SIM_FREE">Free</button>
+              <button type="button" class="e84-btn tamper" data-e84-cmd="CMD:SIM_TAMPER">&#128737; Simulate HMAC Attack (Tamper / Replay)</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="e84-demo-section-title" style="margin-bottom:5px;">
+              <span>Notification &amp; Security Feed</span>
+              <span id="e84FeedCount">0 events</span>
+            </div>
+            <div class="e84-feed" id="e84FeedList"></div>
+          </div>
+        </div>
+      `;
+      mapWrap.appendChild(deck);
+
+      // Prevent map dragging/zooming when interacting with the Live Deck
+      L.DomEvent.disableClickPropagation(deck);
+      L.DomEvent.disableScrollPropagation(deck);
+
+      const elWsDot = document.getElementById('e84WsDot');
+      const elModeBadge = document.getElementById('e84ModeBadge');
+      const elCollapseBtn = document.getElementById('e84CollapseBtn');
+      const elRoomIdLabel = document.getElementById('e84RoomIdLabel');
+      const elRoomSub = document.getElementById('e84RoomSub');
+      const elStatusPill = document.getElementById('e84StatusPill');
+      const elHmacOk = document.getElementById('e84HmacOk');
+      const elHmacBlocked = document.getElementById('e84HmacBlocked');
+      const elUptimeLbl = document.getElementById('e84UptimeLbl');
+      const elRoleStudent = document.getElementById('e84RoleStudent');
+      const elRoleFacility = document.getElementById('e84RoleFacility');
+      const elPendingBanner = document.getElementById('e84PendingBanner');
+      const elPendingText = document.getElementById('e84PendingText');
+      const elLostBanner = document.getElementById('e84LostBanner');
+      const elLostText = document.getElementById('e84LostText');
+      const elFacilityBox = document.getElementById('e84FacilityBox');
+      const elNpuRawLbl = document.getElementById('e84NpuRawLbl');
+      const elHvacVal = document.getElementById('e84HvacVal');
+      const elKwhVal = document.getElementById('e84KwhVal');
+      const elBookingFlagLbl = document.getElementById('e84BookingFlagLbl');
+      const elFeedCount = document.getElementById('e84FeedCount');
+      const elFeedList = document.getElementById('e84FeedList');
+
+      function getApiBase() {
+        if (window.location.protocol === 'file:') return 'http://localhost:8000';
+        return window.location.origin;
+      }
+
+      function getWsUrl() {
+        if (window.location.protocol === 'file:') return 'ws://localhost:8000/ws';
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${window.location.host}/ws`;
+      }
+
+      // --- Built-in Browser WebCrypto HMAC-SHA256 Fallback (activates ONLY when /ws backend is unavailable, e.g. static Vercel deploy) ---
+      let localDemoActive = false;
+      let localDemoTimer = null;
+      let localTickTimer = null;
+      const LOCAL_SECRET = 'infineon-e84-hackathon-secret';
+      const localSim = {
+        classId: 1,
+        status: 'OCCUPIED',
+        uptimeMs: 142000,
+        lastVerifiedUptimeByDev: {},
+        tamperToggle: 0,
+        emptySince: null,
+        pendingSince: null,
+        freeSince: null,
+        lastEcoTick: null,
+        pendingNotified: false,
+        ecoNotified: false,
+        cryptoKeyPromise: null
+      };
+
+      function nowTimeStr() {
+        const d = new Date();
+        return [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, '0')).join(':');
+      }
+
+      function computeHmacFallbackHex(raw) {
+        // Pure-JS fallback if WebCrypto subtle is unavailable (e.g. non-HTTPS non-localhost)
+        let h1 = 0xdeadbeef ^ raw.length, h2 = 0x41c6ce57 ^ raw.length;
+        for (let i = 0; i < raw.length; i++) {
+          const ch = raw.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        const hex = ((h1 >>> 0).toString(16).padStart(8, '0') + (h2 >>> 0).toString(16).padStart(8, '0')).repeat(4);
+        return hex.slice(0, 64);
+      }
+
+      async function computeHmacHex(raw) {
+        if (!window.crypto || !window.crypto.subtle) {
+          return computeHmacFallbackHex(raw + '|' + LOCAL_SECRET);
+        }
+        if (!localSim.cryptoKeyPromise) {
+          const enc = new TextEncoder();
+          localSim.cryptoKeyPromise = window.crypto.subtle.importKey(
+            'raw',
+            enc.encode(LOCAL_SECRET),
+            { name: 'HMAC', hash: 'SHA-256' },
+            false,
+            ['sign']
+          );
+        }
+        const key = await localSim.cryptoKeyPromise;
+        const sigBuf = await window.crypto.subtle.sign('HMAC', key, new TextEncoder().encode(raw));
+        return Array.from(new Uint8Array(sigBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function constTimeEqual(a, b) {
+        if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
+      }
+
+      function makeLocalEvent(kind, title, message, severity, facilityOnly, actionable) {
+        return {
+          id: 'loc-' + Date.now() + '-' + Math.random().toString(16).slice(2, 6),
+          ts: nowTimeStr(),
+          kind,
+          title,
+          message,
+          severity: severity || 'info',
+          facility_only: Boolean(facilityOnly),
+          actionable: Boolean(actionable)
+        };
+      }
+
+      function updateLocalDerivedStatuses() {
+        liveState.student_status = (liveState.effective_status === 'LOST_ITEM' || liveState.lost_item_active)
+          ? (liveState.is_booked ? 'OCCUPIED' : 'FREE')
+          : liveState.effective_status;
+      }
+
+      function tickLocalStateMachine() {
+        if (!localDemoActive) return;
+        const now = performance.now() / 1000.0;
+        if (liveState.raw_status === 'EMPTY') {
+          if (liveState.is_booked) {
+            if (localSim.emptySince == null) localSim.emptySince = now;
+            const emptyElapsed = now - localSim.emptySince;
+            liveState.empty_elapsed_sec = Number(emptyElapsed.toFixed(1));
+            if (localSim.pendingSince != null) {
+              const pElapsed = now - localSim.pendingSince;
+              const rem = Math.max(0, Math.ceil(10.0 - pElapsed));
+              liveState.pending_release_remaining_sec = rem;
+              if (pElapsed >= 10.0) {
+                liveState.is_booked = false;
+                localSim.pendingSince = null;
+                localSim.pendingNotified = false;
+                localSim.emptySince = null;
+                liveState.effective_status = 'FREE';
+                liveState.pending_release_remaining_sec = 0;
+                localSim.freeSince = now;
+                pushFeedEvent(makeLocalEvent(
+                  'SOFT_RELEASE',
+                  'Soft Release Executed',
+                  `Soft Release executed: ${liveState.room_id} had no confirmation within 10s -> room is now FREE.`,
+                  'success',
+                  false,
+                  false
+                ));
+              } else {
+                liveState.effective_status = 'PENDING_RELEASE';
+              }
+            } else if (emptyElapsed > 8.0) {
+              localSim.pendingSince = now;
+              liveState.effective_status = 'PENDING_RELEASE';
+              liveState.pending_release_remaining_sec = 10;
+              if (!localSim.pendingNotified) {
+                localSim.pendingNotified = true;
+                pushFeedEvent(makeLocalEvent(
+                  'PENDING_RELEASE',
+                  'Ghost Booking — Confirm Now',
+                  `Аудитория ${liveState.room_id} пустует. Подтвердите бронь (10с), иначе она освободится.`,
+                  'warn',
+                  false,
+                  true
+                ));
+              }
+            } else {
+              liveState.effective_status = 'GHOST_BOOKING';
+            }
+          } else {
+            liveState.effective_status = 'FREE';
+            liveState.pending_release_remaining_sec = 0;
+            if (localSim.freeSince == null) localSim.freeSince = now;
+            const freeElapsed = now - localSim.freeSince;
+            liveState.free_elapsed_sec = Number(freeElapsed.toFixed(1));
+            if (freeElapsed > 10.0) {
+              if (liveState.hvac_mode !== 'ECO') {
+                liveState.hvac_mode = 'ECO';
+                localSim.lastEcoTick = now;
+                if (!localSim.ecoNotified) {
+                  localSim.ecoNotified = true;
+                  pushFeedEvent(makeLocalEvent(
+                    'HVAC_ECO',
+                    'HVAC Eco-Trigger Active',
+                    `${liveState.room_id} FREE > 10s -> HVAC switched to ECO mode (saving energy).`,
+                    'success',
+                    true,
+                    false
+                  ));
+                }
+              } else {
+                const dt = Math.max(0, now - (localSim.lastEcoTick || now));
+                localSim.lastEcoTick = now;
+                liveState.saved_kwh = Number((liveState.saved_kwh + dt * 0.0012).toFixed(4));
+              }
+            } else {
+              liveState.hvac_mode = 'NORMAL';
+              localSim.lastEcoTick = null;
+            }
+          }
+        }
+        updateLocalDerivedStatuses();
+        renderAll();
+      }
+
+      async function ingestLocalPacket(raw, providedSig) {
+        const expected = await computeHmacHex(raw);
+        if (!constTimeEqual(expected, String(providedSig || '').trim().toLowerCase())) {
+          liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
+          pushFeedEvent(makeLocalEvent(
+            'SECURITY_ALERT',
+            'HMAC Tamper Blocked',
+            'HMAC-SHA256 signature mismatch (tampered payload or forged key)',
+            'danger',
+            false,
+            false
+          ));
+          renderAll();
+          return;
+        }
+        const parts = raw.split(',');
+        const uptimeMs = parseInt(parts[0], 10);
+        const devId = parts[1];
+        const classId = parseInt(parts[3], 10);
+        const status = parts[4];
+        const conf = parseFloat(parts[5]);
+        const prevUp = localSim.lastVerifiedUptimeByDev[devId];
+        if (prevUp != null && uptimeMs <= prevUp) {
+          liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
+          pushFeedEvent(makeLocalEvent(
+            'SECURITY_ALERT',
+            'Replay Attack Blocked',
+            `Replay attack blocked for ${devId}: uptime_ms=${uptimeMs} <= last_uptime_ms=${prevUp}`,
+            'danger',
+            false,
+            false
+          ));
+          renderAll();
+          return;
+        }
+        localSim.lastVerifiedUptimeByDev[devId] = uptimeMs;
+        liveState.verified_packets = (liveState.verified_packets || 0) + 1;
+        const prevRaw = liveState.raw_status;
+        liveState.raw_class_id = classId;
+        liveState.raw_status = status;
+        liveState.confidence = conf;
+        liveState.last_uptime_ms = uptimeMs;
+        liveState.last_sig_prefix = expected.slice(0, 12);
+
+        const now = performance.now() / 1000.0;
+        if (classId === 1) {
+          liveState.effective_status = 'OCCUPIED';
+          liveState.lost_item_active = false;
+          localSim.emptySince = null;
+          localSim.pendingSince = null;
+          localSim.pendingNotified = false;
+          localSim.freeSince = null;
+          liveState.hvac_mode = 'NORMAL';
+          localSim.lastEcoTick = null;
+          localSim.ecoNotified = false;
+          liveState.pending_release_remaining_sec = 0;
+        } else if (classId === 2) {
+          const wasLost = liveState.lost_item_active;
+          liveState.lost_item_active = true;
+          liveState.effective_status = 'LOST_ITEM';
+          localSim.emptySince = null;
+          localSim.pendingSince = null;
+          localSim.pendingNotified = false;
+          localSim.freeSince = null;
+          liveState.hvac_mode = 'NORMAL';
+          localSim.lastEcoTick = null;
+          localSim.ecoNotified = false;
+          if (!wasLost) {
+            pushFeedEvent(makeLocalEvent(
+              'LOST_ITEM',
+              'Lost Item Alert (Security Only)',
+              `Unattended item detected in ${liveState.room_id} (Ethos-U55 conf ${Math.round(conf * 100)}%). Security / Portier notified.`,
+              'alert',
+              true,
+              true
+            ));
+          }
+        } else {
+          liveState.lost_item_active = false;
+          if (liveState.is_booked) {
+            if (localSim.emptySince == null) localSim.emptySince = now;
+            localSim.freeSince = null;
+            liveState.hvac_mode = 'NORMAL';
+            localSim.lastEcoTick = null;
+            localSim.ecoNotified = false;
+          } else {
+            localSim.emptySince = null;
+            localSim.pendingSince = null;
+            localSim.pendingNotified = false;
+            liveState.effective_status = 'FREE';
+            if (localSim.freeSince == null) localSim.freeSince = now;
+          }
+        }
+        if (prevRaw !== status || liveState.verified_packets === 1 || liveState.verified_packets % 15 === 0) {
+          pushFeedEvent(makeLocalEvent(
+            'HMAC_OK',
+            `HMAC OK (#${liveState.verified_packets})`,
+            `${devId} verified · uptime ${uptimeMs}ms · sig ${expected.slice(0, 12)}…`,
+            'success',
+            classId === 2,
+            false
+          ));
+        }
+        tickLocalStateMachine();
+      }
+
+      async function emitLocalDemoPacket() {
+        if (!localDemoActive) return;
+        localSim.uptimeMs += 1000;
+        const conf = (0.94 + Math.random() * 0.05).toFixed(2);
+        const raw = `${localSim.uptimeMs},${liveState.dev_id},${liveState.room_id},${localSim.classId},${localSim.status},${conf}`;
+        const sig = await computeHmacHex(raw);
+        await ingestLocalPacket(raw, sig);
+      }
+
+      function startLocalCloudDemo() {
+        if (localDemoActive) return;
+        localDemoActive = true;
+        wsConnected = true;
+        liveState.hardware_mode = 'CLOUD DEMO (WEBCRYPTO)';
+        liveState.is_mock = true;
+        pushFeedEvent(makeLocalEvent(
+          'INFO',
+          'Cloud Demo Mode Active',
+          'Running client-side WebCrypto HMAC-SHA256 simulator (connect local FastAPI server.py for USB-UART E84).',
+          'info',
+          false,
+          false
+        ));
+        emitLocalDemoPacket();
+        localDemoTimer = setInterval(emitLocalDemoPacket, 1000);
+        localTickTimer = setInterval(tickLocalStateMachine, 500);
+        renderAll();
+      }
+
+      function stopLocalCloudDemo() {
+        localDemoActive = false;
+        if (localDemoTimer) { clearInterval(localDemoTimer); localDemoTimer = null; }
+        if (localTickTimer) { clearInterval(localTickTimer); localTickTimer = null; }
+      }
+
+      async function handleLocalCommand(cmd) {
+        const norm = String(cmd || '').trim().toUpperCase();
+        const now = performance.now() / 1000.0;
+        if (norm === 'CMD:SIM_OCCUPIED') {
+          localSim.classId = 1;
+          localSim.status = 'OCCUPIED';
+          await emitLocalDemoPacket();
+        } else if (norm === 'CMD:SIM_FREE') {
+          liveState.is_booked = false;
+          liveState.lost_item_active = false;
+          localSim.emptySince = null;
+          localSim.pendingSince = null;
+          localSim.pendingNotified = false;
+          localSim.freeSince = now;
+          localSim.classId = 0;
+          localSim.status = 'EMPTY';
+          await emitLocalDemoPacket();
+        } else if (norm === 'CMD:SIM_GHOST') {
+          liveState.is_booked = true;
+          liveState.lost_item_active = false;
+          localSim.emptySince = now;
+          localSim.pendingSince = null;
+          localSim.pendingNotified = false;
+          localSim.freeSince = null;
+          liveState.hvac_mode = 'NORMAL';
+          localSim.lastEcoTick = null;
+          localSim.ecoNotified = false;
+          liveState.effective_status = 'GHOST_BOOKING';
+          localSim.classId = 0;
+          localSim.status = 'EMPTY';
+          pushFeedEvent(makeLocalEvent(
+            'INFO',
+            'Ghost Booking Active',
+            `${liveState.room_id} is booked (is_booked=True), watching EMPTY stream (8s threshold).`,
+            'warn',
+            false,
+            false
+          ));
+          await emitLocalDemoPacket();
+        } else if (norm === 'CMD:SIM_LOST_ITEM') {
+          localSim.classId = 2;
+          localSim.status = 'LOST_ITEM';
+          await emitLocalDemoPacket();
+        } else if (norm === 'CMD:SIM_TAMPER') {
+          localSim.tamperToggle += 1;
+          if (localSim.tamperToggle % 2 === 1) {
+            const raw = `${localSim.uptimeMs + 500},${liveState.dev_id},${liveState.room_id},0,EMPTY,0.99`;
+            await ingestLocalPacket(raw, 'deadbeef'.repeat(8));
+          } else {
+            const staleUp = Math.max(0, localSim.uptimeMs - 2000);
+            const raw = `${staleUp},${liveState.dev_id},${liveState.room_id},0,EMPTY,0.97`;
+            const validSig = await computeHmacHex(raw);
+            await ingestLocalPacket(raw, validSig);
+          }
+        }
+      }
+
+      async function sendCommand(cmd) {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'COMMAND', cmd }));
+          return;
+        }
+        if (localDemoActive) {
+          await handleLocalCommand(cmd);
+          return;
+        }
+        try {
+          await fetch(`${getApiBase()}/api/command`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cmd })
+          });
+        } catch (err) {
+          console.warn('[E84] Command failed:', err);
+        }
+      }
+
+      async function confirmBooking() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'CONFIRM_BOOKING' }));
+          return;
+        }
+        if (localDemoActive) {
+          const now = performance.now() / 1000.0;
+          liveState.is_booked = true;
+          localSim.pendingSince = null;
+          localSim.pendingNotified = false;
+          localSim.emptySince = now;
+          liveState.pending_release_remaining_sec = 0;
+          if (liveState.raw_status === 'EMPTY') liveState.effective_status = 'GHOST_BOOKING';
+          pushFeedEvent(makeLocalEvent(
+            'BOOKING_CONFIRMED',
+            'Booking Confirmed',
+            `Booking confirmed for ${liveState.room_id}! Soft-release timer reset; room remains reserved.`,
+            'success',
+            false,
+            false
+          ));
+          updateLocalDerivedStatuses();
+          renderAll();
+          return;
+        }
+        try {
+          await fetch(`${getApiBase()}/api/confirm-booking`, { method: 'POST' });
+        } catch (err) {
+          console.warn('[E84] Confirm booking failed:', err);
+        }
+      }
+
+      async function markItemCollected() {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'MARK_ITEM_COLLECTED' }));
+          return;
+        }
+        if (localDemoActive) {
+          const now = performance.now() / 1000.0;
+          liveState.lost_item_active = false;
+          liveState.is_booked = false;
+          localSim.classId = 0;
+          localSim.status = 'EMPTY';
+          liveState.raw_class_id = 0;
+          liveState.raw_status = 'EMPTY';
+          liveState.effective_status = 'FREE';
+          localSim.freeSince = now;
+          pushFeedEvent(makeLocalEvent(
+            'ITEM_COLLECTED',
+            'Lost Item Collected',
+            `Portier / Security marked lost item in ${liveState.room_id} as collected.`,
+            'success',
+            true,
+            false
+          ));
+          updateLocalDerivedStatuses();
+          renderAll();
+          return;
+        }
+        try {
+          await fetch(`${getApiBase()}/api/collect-item`, { method: 'POST' });
+        } catch (err) {
+          console.warn('[E84] Mark item collected failed:', err);
+        }
+      }
+
+      function renderFeed() {
+        const visible = feedEvents.filter(ev => !(ev.facility_only && viewRole !== 'facility'));
+        elFeedCount.textContent = `${visible.length} event${visible.length === 1 ? '' : 's'}`;
+        if (!visible.length) {
+          elFeedList.innerHTML = '<div class="e84-feed-item"><div class="e84-feed-msg" style="color:#9bb4c5;">Waiting for HMAC-signed telemetry from PSOC&trade; Edge E84...</div></div>';
+          return;
+        }
+        const isPendingNow = liveState.effective_status === 'PENDING_RELEASE';
+        elFeedList.innerHTML = visible.slice(0, 20).map((ev, idx) => {
+          const sev = ev.severity || 'info';
+          const showInlineConfirm = ev.kind === 'PENDING_RELEASE' && isPendingNow && idx === visible.findIndex(x => x.kind === 'PENDING_RELEASE');
+          const inlineBtn = showInlineConfirm
+            ? `<div><button type="button" class="e84-feed-inline-btn" data-e84-inline-confirm="1">&#10003; Confirm Booking (${esc(liveState.pending_release_remaining_sec)}s)</button></div>`
+            : '';
+          return (
+            `<div class="e84-feed-item sev-${esc(sev)}">` +
+            `<div class="e84-feed-top"><span>${esc(ev.title || ev.kind)}</span><span class="e84-feed-ts">${esc(ev.ts || '')}</span></div>` +
+            `<div class="e84-feed-msg">${esc(ev.message || '')}</div>` +
+            inlineBtn +
+            `</div>`
+          );
+        }).join('');
+      }
+
+      function renderAll() {
+        const visStatus = getVisibleStatus();
+        const vis = getStatusVisual(visStatus);
+
+        elWsDot.className = 'e84-ws-dot ' + (wsConnected ? 'online' : 'offline');
+        elModeBadge.textContent = liveState.hardware_mode || 'SIMULATOR MODE';
+        elModeBadge.classList.toggle('live-uart', !liveState.is_mock);
+
+        elRoomIdLabel.textContent = liveState.room_id || DEFAULT_ROOM_ID;
+        elStatusPill.textContent = vis.label;
+        elStatusPill.className = 'e84-status-pill ' + vis.pillCls;
+
+        let subExtra = `conf ${Math.round((liveState.confidence || 0) * 100)}%`;
+        if (visStatus === 'GHOST_BOOKING') {
+          subExtra = `empty ${liveState.empty_elapsed_sec}s / ${liveState.ghost_threshold_sec}s`;
+        } else if (visStatus === 'PENDING_RELEASE') {
+          subExtra = `auto-release in ${liveState.pending_release_remaining_sec}s`;
+        } else if (visStatus === 'FREE' && viewRole === 'facility') {
+          subExtra = liveState.hvac_mode === 'ECO'
+            ? `HVAC ECO active`
+            : `ECO in ${Math.max(0, Math.ceil((liveState.hvac_eco_threshold_sec || 10) - (liveState.free_elapsed_sec || 0)))}s`;
+        }
+        elRoomSub.textContent = `${liveState.room_name || 'Hörsaal 1'} · ${subExtra}`;
+
+        elHmacOk.textContent = `HMAC OK: ${liveState.verified_packets || 0}`;
+        const blk = liveState.blocked_packets || 0;
+        elHmacBlocked.textContent = `Blocked: ${blk}`;
+        elHmacBlocked.classList.toggle('has-alerts', blk > 0);
+        elUptimeLbl.textContent = `up: ${liveState.last_uptime_ms || 0}ms`;
+        elBookingFlagLbl.textContent = `Booked: ${liveState.is_booked ? 'Yes' : 'No'}`;
+
+        // Role switcher active styles
+        elRoleStudent.classList.toggle('active', viewRole === 'student');
+        elRoleFacility.classList.toggle('active', viewRole === 'facility');
+
+        // Pending Release banner (both views)
+        if (liveState.effective_status === 'PENDING_RELEASE') {
+          elPendingBanner.style.display = 'flex';
+          elPendingText.textContent =
+            `Аудитория ${liveState.room_id} пустует. Подтвердите бронь (${liveState.pending_release_remaining_sec}с), иначе она освободится.`;
+        } else {
+          elPendingBanner.style.display = 'none';
+        }
+
+        // Facility-only Lost Item alert & HVAC/kWh KPIs
+        const isFac = viewRole === 'facility';
+        elFacilityBox.style.display = isFac ? 'flex' : 'none';
+        if (isFac) {
+          elHvacVal.textContent = liveState.hvac_mode || 'NORMAL';
+          elHvacVal.classList.toggle('eco', liveState.hvac_mode === 'ECO');
+          elKwhVal.textContent = `${Number(liveState.saved_kwh || 0).toFixed(4)} kWh`;
+          elNpuRawLbl.textContent = `NPU: c${liveState.raw_class_id} ${liveState.raw_status} (${Math.round((liveState.confidence || 0) * 100)}%)`;
+        }
+        if (isFac && liveState.lost_item_active) {
+          elLostBanner.style.display = 'flex';
+          elLostText.textContent =
+            `⚠ Portier / Security Alert: Unattended item detected in ${liveState.room_id} (conf ${Math.round((liveState.confidence || 0) * 100)}%). Hidden from Student View.`;
+        } else {
+          elLostBanner.style.display = 'none';
+        }
+
+        // Re-apply Leaflet polygon style & badge (always overrides local filters/time slider)
+        HOOK.restyleRoomCode(liveState.room_id);
+        renderE84MapBadge(HOOK.getCurrentFloor());
+        renderFeed();
+      }
+
+      // Wire UI interactions
+      document.getElementById('e84Header').addEventListener('click', () => {
+        const collapsed = deck.classList.toggle('collapsed');
+        elCollapseBtn.innerHTML = collapsed ? '+' : '&minus;';
+      });
+
+      document.getElementById('e84ZoomBtn').addEventListener('click', () => {
+        const demoRoom = findDemoRoom();
+        if (!demoRoom) return;
+        HOOK.selectRoom(demoRoom, true);
+        if (demoRoom.lat != null && demoRoom.lon != null) {
+          HOOK.map.setView([demoRoom.lat, demoRoom.lon], Math.max(HOOK.map.getZoom(), 20));
+        }
+        renderE84MapBadge(HOOK.getCurrentFloor());
+      });
+
+      elRoleStudent.addEventListener('click', () => {
+        viewRole = 'student';
+        renderAll();
+      });
+      elRoleFacility.addEventListener('click', () => {
+        viewRole = 'facility';
+        renderAll();
+      });
+
+      document.getElementById('e84ConfirmBookingBtn').addEventListener('click', confirmBooking);
+      document.getElementById('e84CollectItemBtn').addEventListener('click', markItemCollected);
+
+      for (const btn of deck.querySelectorAll('[data-e84-cmd]')) {
+        btn.addEventListener('click', () => {
+          const cmd = btn.getAttribute('data-e84-cmd');
+          if (cmd) sendCommand(cmd);
+        });
+      }
+
+      elFeedList.addEventListener('click', (e) => {
+        const t = e.target;
+        if (t && t.getAttribute && t.getAttribute('data-e84-inline-confirm') === '1') {
+          confirmBooking();
+        }
+      });
+
+      function pushFeedEvent(ev) {
+        if (!ev) return;
+        feedEvents.unshift(ev);
+        if (feedEvents.length > 40) feedEvents.length = 40;
+      }
+
+      let wsFailedAttempts = 0;
+
+      function connectWebSocket() {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        const isLocalHost = ['localhost', '127.0.0.1', ''].includes(window.location.hostname);
+        // On static cloud deployments (e.g. *.vercel.app), start WebCrypto Cloud Demo immediately
+        if (!isLocalHost && window.location.protocol !== 'file:') {
+          startLocalCloudDemo();
+          return;
+        }
+        const url = getWsUrl();
+        try {
+          ws = new WebSocket(url);
+        } catch (err) {
+          wsFailedAttempts += 1;
+          if (wsFailedAttempts >= 2) startLocalCloudDemo();
+          else {
+            wsConnected = false;
+            renderAll();
+            reconnectTimer = setTimeout(connectWebSocket, 2000);
+          }
+          return;
+        }
+
+        ws.onopen = () => {
+          wsFailedAttempts = 0;
+          stopLocalCloudDemo();
+          wsConnected = true;
+          renderAll();
+        };
+
+        ws.onmessage = (evt) => {
+          let msg;
+          try {
+            msg = JSON.parse(evt.data);
+          } catch (_) {
+            return;
+          }
+          if (msg.state) {
+            liveState = Object.assign({}, liveState, msg.state);
+          }
+          if (msg.type === 'STATE_SNAPSHOT' && Array.isArray(msg.feed)) {
+            feedEvents = msg.feed.slice(0, 40);
+          } else if (msg.event) {
+            pushFeedEvent(msg.event);
+          }
+          renderAll();
+        };
+
+        ws.onclose = () => {
+          wsFailedAttempts += 1;
+          if (!localDemoActive) {
+            wsConnected = false;
+            renderAll();
+          }
+          if (wsFailedAttempts >= 2 && !localDemoActive) {
+            startLocalCloudDemo();
+          }
+          reconnectTimer = setTimeout(connectWebSocket, localDemoActive ? 8000 : 2000);
+        };
+
+        ws.onerror = () => {
+          try { ws.close(); } catch (_) {}
+        };
+      }
+
+      renderAll();
+      connectWebSocket();
+    })();
+  </script>
+</body>
+</html>
