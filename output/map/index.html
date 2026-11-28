@@ -33,12 +33,23 @@
     .sidebar {
       width: 370px;
       max-width: 92vw;
+      flex-shrink: 0;
       background: var(--panel-bg);
       border-right: 1px solid var(--panel-border);
       display: flex;
       flex-direction: column;
       z-index: 1000;
       box-shadow: 2px 0 12px rgba(0,0,0,0.08);
+      transition: width 0.25s ease, opacity 0.2s ease;
+    }
+    .app.sidebar-collapsed .sidebar {
+      width: 0;
+      min-width: 0;
+      border-right-width: 0;
+      box-shadow: none;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
     }
     .sidebar-header {
       padding: 14px 16px;
@@ -204,8 +215,34 @@
     .detail-val { color: var(--text-main); word-break: break-word; }
     .map-wrap {
       flex: 1;
+      min-width: 0;
       position: relative;
       height: 100%;
+    }
+    .sidebar-toggle-btn {
+      position: absolute;
+      left: 0;
+      top: 96px;
+      z-index: 1005;
+      width: 28px;
+      height: 52px;
+      border: 1px solid #c5d0da;
+      border-left: none;
+      border-radius: 0 8px 8px 0;
+      background: rgba(14, 36, 51, 0.94);
+      color: #ffffff;
+      font-size: 13px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.22);
+      transition: background 0.15s ease, width 0.15s ease;
+    }
+    .sidebar-toggle-btn:hover {
+      background: var(--aau-blue);
+      width: 32px;
     }
     #map {
       width: 100%;
@@ -605,8 +642,11 @@
     }
     @media (max-width: 780px) {
       .app { flex-direction: column; }
-      .sidebar { width: 100%; max-width: 100%; height: 42vh; }
+      .sidebar { width: 100%; max-width: 100%; height: 42vh; transition: height 0.25s ease, opacity 0.2s ease; }
       .map-wrap { height: 58vh; }
+      .app.sidebar-collapsed .sidebar { width: 100%; height: 0; border-bottom: none; }
+      .app.sidebar-collapsed .map-wrap { height: 100vh; }
+      .sidebar-toggle-btn { top: 86px; }
       .occupancy-bar {
         left: 10px;
         right: 10px;
@@ -673,6 +713,7 @@
 
     <main class="map-wrap">
       <div id="map"></div>
+      <button id="sidebarToggleBtn" class="sidebar-toggle-btn" type="button" title="Toggle Sidebar" aria-label="Toggle Sidebar" aria-expanded="true">&#9664;</button>
       <div class="occupancy-bar" id="occupancyBar">
         <div class="occ-row-top">
           <select id="colorModeSelect" class="occ-mode-select" aria-label="Map room coloring mode" title="Choose how rooms are colored on the map">
@@ -3332,6 +3373,27 @@
 
       renderAll();
       connectWebSocket();
+    })();
+  </script>
+
+  <script id="sidebar-toggle-script">
+    (function () {
+      const appEl = document.querySelector('.app');
+      const btn = document.getElementById('sidebarToggleBtn');
+      if (!appEl || !btn) return;
+      if (window.L && L.DomEvent) {
+        L.DomEvent.disableClickPropagation(btn);
+      }
+      btn.addEventListener('click', () => {
+        const collapsed = appEl.classList.toggle('sidebar-collapsed');
+        btn.innerHTML = collapsed ? '&#9654;' : '&#9664;';
+        btn.setAttribute('aria-expanded', String(!collapsed));
+        const leafletMap = window.__AAU_MAP_HOOK__ && window.__AAU_MAP_HOOK__.map;
+        if (leafletMap && typeof leafletMap.invalidateSize === 'function') {
+          leafletMap.invalidateSize({ animate: false });
+          setTimeout(() => leafletMap.invalidateSize({ animate: false }), 280);
+        }
+      });
     })();
   </script>
 </body>
