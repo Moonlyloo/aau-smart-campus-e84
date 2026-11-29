@@ -22,7 +22,7 @@ from typing import Any, Deque, Dict, List, Optional, Set
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -769,7 +769,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    allow_private_network=True,
 )
+
+
+@app.middleware("http")
+async def add_private_network_access_header(request: Request, call_next):
+    """Allow Chrome Private Network Access preflight & requests from https://velxio.dev to localhost."""
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 
 class CommandRequest(BaseModel):
