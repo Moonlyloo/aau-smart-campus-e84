@@ -2320,6 +2320,71 @@
       background: rgba(220, 38, 38, 0.34);
       color: #fff;
     }
+    .e84-ingest-box {
+      background: rgba(5, 16, 24, 0.65);
+      border: 1px solid #1e3f54;
+      border-radius: 8px;
+      padding: 7px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .e84-ingest-row {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .e84-ingest-input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 7px;
+      border-radius: 5px;
+      border: 1px solid #254b63;
+      background: rgba(11, 28, 40, 0.95);
+      color: #e6f1f7;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 10.5px;
+      outline: none;
+    }
+    .e84-ingest-input:focus {
+      border-color: #00b388;
+    }
+    .e84-ingest-btn {
+      padding: 5px 8px;
+      border-radius: 5px;
+      border: 1px solid #00b388;
+      background: rgba(0, 179, 136, 0.22);
+      color: #6ee7b7;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s;
+    }
+    .e84-ingest-btn:hover {
+      background: rgba(0, 179, 136, 0.38);
+      color: #fff;
+    }
+    .e84-ingest-status {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      display: none;
+    }
+    .e84-ingest-status.ok {
+      display: inline-block;
+      background: rgba(22, 163, 74, 0.25);
+      color: #4ade80;
+      border: 1px solid rgba(74, 222, 128, 0.5);
+    }
+    .e84-ingest-status.bad {
+      display: inline-block;
+      background: rgba(220, 38, 38, 0.28);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.55);
+    }
     .e84-feed {
       display: flex;
       flex-direction: column;
@@ -2663,6 +2728,24 @@
             </div>
           </div>
 
+          <div class="e84-ingest-box">
+            <div class="e84-demo-section-title">
+              <span>Ingest Board Packet (Velxio)</span>
+              <span id="e84IngestStatus" class="e84-ingest-status"></span>
+            </div>
+            <div class="e84-ingest-row">
+              <input
+                type="text"
+                id="e84IngestInput"
+                class="e84-ingest-input"
+                placeholder='Paste {"raw":...,"sig":...}'
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="button" id="e84IngestBtn" class="e84-ingest-btn">Verify &amp; Apply</button>
+            </div>
+          </div>
+
           <div>
             <div class="e84-demo-section-title" style="margin-bottom:5px;">
               <span>Notification &amp; Security Feed</span>
@@ -2879,27 +2962,54 @@
         renderAll();
       }
 
-      async function ingestLocalPacket(raw, providedSig) {
+      async function ingestLocalPacket(raw, providedSig, opts) {
+        const options = opts || {};
+        if (typeof raw !== 'string' || typeof providedSig !== 'string' || !raw || !providedSig) {
+          liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
+          pushFeedEvent(makeLocalEvent(
+            'SECURITY_ALERT',
+            'TAMPER BLOCKED',
+            'Invalid packet envelope: missing raw or sig field',
+            'danger',
+            false,
+            false
+          ));
+          renderAll();
+          return { ok: false, error: 'HMAC_INVALID' };
+        }
         const expected = await computeHmacHex(raw);
         if (!constTimeEqual(expected, String(providedSig || '').trim().toLowerCase())) {
           liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
           pushFeedEvent(makeLocalEvent(
             'SECURITY_ALERT',
-            'HMAC Tamper Blocked',
+            'TAMPER BLOCKED',
             'HMAC-SHA256 signature mismatch (tampered payload or forged key)',
             'danger',
             false,
             false
           ));
           renderAll();
-          return;
+          return { ok: false, error: 'HMAC_INVALID' };
         }
         const parts = raw.split(',');
-        const uptimeMs = parseInt(parts[0], 10);
-        const devId = parts[1];
-        const classId = parseInt(parts[3], 10);
-        const status = parts[4];
-        const conf = parseFloat(parts[5]);
+        if (parts.length !== 6) {
+          liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
+          pushFeedEvent(makeLocalEvent(
+            'SECURITY_ALERT',
+            'TAMPER BLOCKED',
+            `Expected 6 CSV fields in raw payload, got ${parts.length}`,
+            'danger',
+            false,
+            false
+          ));
+          renderAll();
+          return { ok: false, error: 'HMAC_INVALID' };
+        }
+        const uptimeMs = parseInt(parts[0].trim(), 10);
+        const devId = parts[1].trim();
+        const classId = parseInt(parts[3].trim(), 10);
+        const status = parts[4].trim();
+        const conf = parseFloat(parts[5].trim());
         const prevUp = localSim.lastVerifiedUptimeByDev[devId];
         if (prevUp != null && uptimeMs <= prevUp) {
           liveState.blocked_packets = (liveState.blocked_packets || 0) + 1;
@@ -2912,16 +3022,21 @@
             false
           ));
           renderAll();
-          return;
+          return { ok: false, error: 'REPLAY_BLOCKED' };
         }
         localSim.lastVerifiedUptimeByDev[devId] = uptimeMs;
         liveState.verified_packets = (liveState.verified_packets || 0) + 1;
         const prevRaw = liveState.raw_status;
+        liveState.dev_id = devId;
         liveState.raw_class_id = classId;
         liveState.raw_status = status;
         liveState.confidence = conf;
         liveState.last_uptime_ms = uptimeMs;
         liveState.last_sig_prefix = expected.slice(0, 12);
+        if (options.syncSim) {
+          localSim.classId = classId;
+          localSim.status = status;
+        }
 
         const now = performance.now() / 1000.0;
         if (classId === 1) {
@@ -2972,17 +3087,18 @@
             if (localSim.freeSince == null) localSim.freeSince = now;
           }
         }
-        if (prevRaw !== status || liveState.verified_packets === 1 || liveState.verified_packets % 15 === 0) {
+        if (options.forceLog || prevRaw !== status || liveState.verified_packets === 1 || liveState.verified_packets % 15 === 0) {
           pushFeedEvent(makeLocalEvent(
             'HMAC_OK',
             `HMAC OK (#${liveState.verified_packets})`,
-            `${devId} verified · uptime ${uptimeMs}ms · sig ${expected.slice(0, 12)}…`,
+            `${devId} -> ${status} (${Math.round(conf * 100)}%) · uptime ${uptimeMs}ms · sig ${expected.slice(0, 12)}…`,
             'success',
             classId === 2,
             false
           ));
         }
         tickLocalStateMachine();
+        return { ok: true, status };
       }
 
       async function emitLocalDemoPacket() {
@@ -3286,6 +3402,71 @@
         btn.addEventListener('click', () => {
           const cmd = btn.getAttribute('data-e84-cmd');
           if (cmd) sendCommand(cmd);
+        });
+      }
+
+      // Ingest Board Packet (Velxio Serial Monitor) handler
+      const elIngestInput = document.getElementById('e84IngestInput');
+      const elIngestBtn = document.getElementById('e84IngestBtn');
+      const elIngestStatus = document.getElementById('e84IngestStatus');
+
+      function setIngestStatus(ok, label) {
+        if (!elIngestStatus) return;
+        elIngestStatus.textContent = label;
+        elIngestStatus.className = 'e84-ingest-status ' + (ok ? 'ok' : 'bad');
+      }
+
+      async function handleIngestPacketSubmit() {
+        if (!elIngestInput) return;
+        const rawText = elIngestInput.value.trim();
+        if (!rawText) return;
+
+        let parsed = null;
+        try {
+          const start = rawText.indexOf('{');
+          const end = rawText.lastIndexOf('}');
+          const jsonStr = (start !== -1 && end > start) ? rawText.slice(start, end + 1) : rawText;
+          parsed = JSON.parse(jsonStr);
+        } catch (_) {
+          parsed = { raw: rawText, sig: '' };
+        }
+
+        const payload = {
+          raw: typeof parsed.raw === 'string' ? parsed.raw : '',
+          sig: typeof parsed.sig === 'string' ? parsed.sig : ''
+        };
+
+        if (localDemoActive) {
+          const res = await ingestLocalPacket(payload.raw, payload.sig, { syncSim: true, forceLog: true });
+          if (res && res.ok) setIngestStatus(true, 'HMAC OK');
+          else setIngestStatus(false, 'TAMPER BLOCKED');
+          return;
+        }
+
+        try {
+          const resp = await fetch(`${getApiBase()}/api/ingest-packet`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await resp.json();
+          if (data && data.ok) {
+            setIngestStatus(true, 'HMAC OK');
+          } else {
+            setIngestStatus(false, 'TAMPER BLOCKED');
+          }
+        } catch (err) {
+          console.warn('[E84] Ingest packet failed:', err);
+          setIngestStatus(false, 'TAMPER BLOCKED');
+        }
+      }
+
+      if (elIngestBtn) {
+        elIngestBtn.addEventListener('click', handleIngestPacketSubmit);
+      }
+      if (elIngestInput) {
+        elIngestInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') handleIngestPacketSubmit();
         });
       }
 

@@ -572,7 +572,12 @@ async def _emit_events_and_state(
             asyncio.create_task(send_telegram_alert(msg))
 
 
-async def process_raw_telemetry_line(line: str) -> Dict[str, Any]:
+async def process_raw_telemetry_line(
+    line: str,
+    *,
+    force_log_hmac: bool = False,
+    sync_mock_on_accept: bool = False,
+) -> Dict[str, Any]:
     """Verify a JSON telemetry line via security.py and apply it to the state machine."""
     now = time.monotonic()
     result = verifier.verify_line(line)
@@ -586,7 +591,7 @@ async def process_raw_telemetry_line(line: str) -> Dict[str, Any]:
             "title": (
                 "Replay Attack Blocked"
                 if result.error_code == "REPLAY_BLOCKED"
-                else "HMAC Tamper Blocked"
+                else "TAMPER BLOCKED"
             ),
             "message": result.reason or "Invalid telemetry packet rejected",
             "severity": "danger",
@@ -609,8 +614,13 @@ async def process_raw_telemetry_line(line: str) -> Dict[str, Any]:
     # Verified packet -> apply to state machine
     events, tg_msgs = room_sm.apply_verified_packet(result.packet, now)
 
-    # Periodic HMAC OK heartbeat entry in feed (first verified packet + every 15th)
-    if verifier.verified_count == 1 or verifier.verified_count % 15 == 0:
+    # Keep local mock generator aligned with manually ingested Velxio board packets so it doesn't overwrite state 1s later
+    if sync_mock_on_accept and hardware_bridge is not None and hardware_bridge.is_mock:
+        hardware_bridge._mock_class_id = result.packet.class_id
+        hardware_bridge._mock_status = result.packet.status
+
+    # Periodic HMAC OK heartbeat entry in feed (first verified packet, every 15th, or on explicit ingest)
+    if force_log_hmac or verifier.verified_count == 1 or verifier.verified_count % 15 == 0:
         events.append(
             {
                 "id": f"hmac-{int(time.time() * 1000)}",
@@ -618,17 +628,21 @@ async def process_raw_telemetry_line(line: str) -> Dict[str, Any]:
                 "kind": "HMAC_OK",
                 "title": f"HMAC OK (#{verifier.verified_count})",
                 "message": (
-                    f"{result.packet.dev_id} verified · uptime {result.packet.uptime_ms}ms · "
-                    f"sig {result.packet.sig[:12]}…"
+                    f"{result.packet.dev_id} -> {result.packet.status} ({result.packet.confidence:.0%}) · "
+                    f"uptime {result.packet.uptime_ms}ms · sig {result.packet.sig[:12]}…"
                 ),
                 "severity": "success",
-                "facility_only": False,
+                "facility_only": (result.packet.class_id == 2),
                 "actionable": False,
             }
         )
 
     await _emit_events_and_state(events, tg_msgs)
-    return {"accepted": True, "state": room_sm.to_dict(now, verifier, hardware_bridge)}
+    return {
+        "accepted": True,
+        "packet": result.packet,
+        "state": room_sm.to_dict(now, verifier, hardware_bridge),
+    }
 
 
 async def _telemetry_consumer_loop(queue: asyncio.Queue[str]) -> None:
@@ -805,7 +819,44 @@ async def api_collect_item() -> Dict[str, Any]:
 async def api_telemetry(req: RawTelemetryRequest) -> Dict[str, Any]:
     """Optional HTTP endpoint to inject a raw signed telemetry frame through security.py."""
     line = json.dumps({"raw": req.raw, "sig": req.sig}, separators=(",", ":"))
-    return await process_raw_telemetry_line(line)
+    res = await process_raw_telemetry_line(line)
+    return {k: v for k, v in res.items() if k != "packet"}
+
+
+@app.post("/api/ingest-packet")
+async def api_ingest_packet(req: RawTelemetryRequest) -> Dict[str, Any]:
+    """
+    Ingest a signed JSON telemetry packet from Velxio Serial Monitor or external board:
+      {"raw": "23810,xiao_s3_edge,Z.1.17,2,LOST_ITEM,0.95", "sig": "<hmac-sha256>"}
+
+    - Verifies HMAC-SHA256 & per-dev_id anti-replay via security.py (SHARED_SECRET).
+    - Because security.py tracks last_uptime_ms independently per dev_id, the first packet
+      from dev_id='xiao_s3_edge' is never blocked by pse84_eval's higher uptime_ms.
+    """
+    line = json.dumps({"raw": req.raw, "sig": req.sig}, separators=(",", ":"))
+    res = await process_raw_telemetry_line(
+        line,
+        force_log_hmac=True,
+        sync_mock_on_accept=True,
+    )
+    if not res.get("accepted"):
+        err_code = res.get("error_code") or "HMAC_INVALID"
+        api_error = "REPLAY_BLOCKED" if err_code == "REPLAY_BLOCKED" else "HMAC_INVALID"
+        return {
+            "ok": False,
+            "error": api_error,
+            "detail": res.get("reason", "Signature verification failed"),
+        }
+
+    pkt: TelemetryPacket = res["packet"]
+    return {
+        "ok": True,
+        "status": pkt.status,
+        "effective_status": res["state"]["effective_status"],
+        "dev_id": pkt.dev_id,
+        "room_id": pkt.room_id,
+        "verified_packets": verifier.verified_count,
+    }
 
 
 @app.websocket("/ws")
